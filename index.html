@@ -6203,7 +6203,7 @@
             $('xc-out').style.display = ''; $('xc-send').style.display = '';
             $('xc-title').innerText = (adm ? '⚡ ' : '🕊️ ') + (adm ? CFG.otherForAdmin : CFG.otherForUser);
             $('xc-who').innerHTML = adm ? '<div class="xc-adm">⚡ ADMIN 模式：即时收发，不用等</div>' :
-                '<div class="xc-pick"><button id="xc-a1" class="on">🕊️ 鸽子 · 3–5 天</button><button id="xc-a2">🐢 乌龟 · 5–7 天</button></div>';
+                '<div class="xc-pick"><button id="xc-a1" class="on">🕊️ 鸽子 · 5–9 天</button><button id="xc-a2">🐢 乌龟 · 9–13 天</button></div>';
             if (!adm) {
                 $('xc-a1').onclick = function(){animal = 'bird'; $('xc-a1').className = 'on'; $('xc-a2').className = ''};
                 $('xc-a2').onclick = function(){animal = 'turtle'; $('xc-a2').className = 'on'; $('xc-a1').className = ''};
@@ -6250,7 +6250,7 @@
             var days = Math.max(1, Math.ceil((m.etaAt - S()) / 864e5));
             var from = adm ? '🇲🇾 马来西亚' : '🇨🇳 中国', to = adm ? '🇨🇳 中国' : '🇲🇾 马来西亚';
             var line = adm ? '⚡ 信瞬间飞到啦！' : (turtle ? '🐢 乌龟驮着信，慢慢爬走啦～' : '🕊️ 鸽子带着信飞走啦～');
-            var eta = adm ? '对方马上就能收到' : '预计 ' + (turtle ? '5–7' : '3–5') + ' 天到达（这次约 ' + days + ' 天）';
+            var eta = adm ? '对方马上就能收到' : '预计 ' + (turtle ? '9–13' : '5–9') + ' 天到达（这次约 ' + days + ' 天）';
             var f = $('xc-fly');
             f.innerHTML = '<div class="xc-cloud" style="top:14%;left:100%">☁️</div><div class="xc-cloud" style="top:30%;left:140%;animation-duration:20s">☁️</div><div class="xc-cloud" style="top:62%;left:110%;animation-duration:17s">' + (turtle ? '🌊' : '☁️') + '</div>' +
                 '<div class="xc-ln" style="top:10%;font-size:20px;font-weight:bold">' + line + '</div>' +
