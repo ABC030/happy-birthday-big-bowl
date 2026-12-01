@@ -6109,6 +6109,28 @@
         .xc-pick button.on{border-color:#c1121f;background:#ffe3e3;color:#c1121f}
         .xc-adm{font-size:12px;color:#2d6a4f;font-weight:bold;margin-bottom:6px}
         .xc-tip{font-size:12px;color:#c1121f;min-height:16px;margin-top:4px}
+        .xc-fl{width:84%;box-sizing:border-box;margin-top:6px;padding:8px 10px;background:rgba(255,255,255,.8);border:1px dashed #2d6a4f;border-radius:12px;font-size:12px;color:#3b1a1a}
+        .xc-rt{display:flex;align-items:center;font-size:18px}
+        .xc-ln2{position:relative;flex:1;height:0;margin:0 16px;border-top:2px dashed #2d6a4f}
+        .xc-ln2 i{position:absolute;top:-16px;font-style:normal;font-size:24px;transform:translateX(-50%);transition:left .6s}
+        .xc-lg{margin-top:12px;font-weight:bold;color:#2d6a4f;line-height:1.5}
+        .xc-lg2{margin-top:2px;color:#8a6a6a}
+        .xc-fd{display:block;margin:8px auto 0;padding:7px 14px;border-radius:16px;border:2px solid #2d6a4f;background:#fff;color:#2d6a4f;font-weight:bold;font-size:13px;cursor:pointer;font-family:inherit}
+        .xc-fd.off{border-style:dashed;border-color:#bbb;color:#999;cursor:default;font-weight:normal}
+        .xc-fd[disabled]{opacity:.5}
+        .xc-env{margin:8px auto 16px;text-align:center;cursor:pointer}
+        .xc-envb{position:relative;width:150px;height:100px;margin:20px auto 8px;background:#f3d9a4;border:2px solid #b8893c;border-radius:6px;animation:xcWob 1.6s ease-in-out infinite}
+        .xc-envb.open{animation:none}
+        .xc-paper{position:absolute;left:12px;right:12px;top:8px;height:80px;background:#fff;border-radius:3px;box-shadow:0 0 0 1px #e8d3c0;transition:transform .7s .4s}
+        .xc-envb.open .xc-paper{transform:translateY(-50px)}
+        .xc-front{position:absolute;left:0;bottom:0;width:0;height:0;border-left:73px solid #f0cd8c;border-right:73px solid #f0cd8c;border-top:50px solid transparent;z-index:1}
+        .xc-flap{position:absolute;left:0;top:0;width:0;height:0;border-left:73px solid transparent;border-right:73px solid transparent;border-top:56px solid #e0b866;transform-origin:50% 0;transition:transform .5s;z-index:2}
+        .xc-envb.open .xc-flap{transform:rotateX(180deg);z-index:0}
+        .xc-envt{font-size:13px;font-weight:bold;color:#2d6a4f}
+        .xc-envs{font-size:12px;color:#c1121f;margin-top:3px}
+        .xc-pop{animation:xcPop .5s}
+        @keyframes xcPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+        @keyframes xcWob{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
         .xc-rc{color:#c1121f;text-decoration:underline;cursor:pointer;padding:2px 4px}
         .xc-gone{text-align:center;font-size:12px;color:#8a6a6a;margin:6px 0 14px}
         .xc-ring{animation:xcRing 1.1s ease-in-out infinite}
@@ -6152,7 +6174,7 @@
         function $(id){return document.getElementById(id)}
         function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
         function lsSet(k,v){try{v === null ? localStorage.removeItem(k) : localStorage.setItem(k,v)}catch(e){}}
-        var prevN = 0, pass = lsGet('xc_pass') || '', role = '', skew = 0, msgs = [], animal = 'bird', timer = null, isOpen = false, sending = false;
+        var fedToday = false, opened = null, popId = '', sayT = null, prevN = 0, pass = lsGet('xc_pass') || '', role = '', skew = 0, msgs = [], animal = 'bird', timer = null, isOpen = false, sending = false;
         function S(){return Date.now() + skew}
         function ready(){return CHAT_API.indexOf('你的') < 0}
 
@@ -6203,7 +6225,7 @@
             $('xc-out').style.display = ''; $('xc-send').style.display = '';
             $('xc-title').innerText = (adm ? '⚡ ' : '🕊️ ') + (adm ? CFG.otherForAdmin : CFG.otherForUser);
             $('xc-who').innerHTML = adm ? '<div class="xc-adm">⚡ ADMIN 模式：即时收发，不用等</div>' :
-                '<div class="xc-pick"><button id="xc-a1" class="on">🕊️ 鸽子 · 5–9 天</button><button id="xc-a2">🐢 乌龟 · 9–13 天</button></div>';
+                '<div class="xc-pick"><button id="xc-a1" class="on">🕊️ 鸽子 · 3–5 天</button><button id="xc-a2">🐢 乌龟 · 5–7 天</button></div>';
             if (!adm) {
                 $('xc-a1').onclick = function(){animal = 'bird'; $('xc-a1').className = 'on'; $('xc-a2').className = ''};
                 $('xc-a2').onclick = function(){animal = 'turtle'; $('xc-a2').className = 'on'; $('xc-a1').className = ''};
@@ -6217,19 +6239,47 @@
             return [(m.animal === 'turtle' ? '🐢' : '🕊️') + ' 飞行中 · 还要约 ' + d + ' 天', 'fly'];
         }
         function esc(s){return String(s).replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+        // ---------- 拆信：本机记录哪些信已拆过（第一次用某台设备时，旧信视为已拆）----------
+        function initOpened(){
+            if (opened) return; var raw = lsGet('xc_opened');
+            if (raw === null) { opened = msgs.filter(function(m){return m.from !== role}).map(function(m){return m.id}); lsSet('xc_opened', JSON.stringify(opened)); }
+            else { try { opened = JSON.parse(raw) || []; } catch (e) { opened = []; } }
+        }
+        // ---------- 飞行进度图 ----------
+        var BIRD = ['🕊️ 刚从中国起飞，信还热乎着～', '⛰️ 飞过了连绵的群山', '☁️ 穿过云层，一路顺风', '🌊 正在飞越南海，海风很大', '🌴 已经看见马来西亚的海岸线啦', '🏠 快到了，正在找收信人的窗户'];
+        var TURT = ['🐢 刚出发，背着信慢慢爬～', '🍃 路过一片草地，停下来吃了片叶子', '🏞️ 慢悠悠游过一条小河', '⛰️ 翻过了一个小山坡', '🌊 到海边了，准备出海', '🌴 远远看见马来西亚了，快到啦'];
+        function flightCard(m){
+            var now = S(), p = Math.min(1, Math.max(0, (now - m.sentAt) / Math.max(1, m.etaAt - m.sentAt))), turtle = m.animal === 'turtle';
+            var logs = turtle ? TURT : BIRD, totalH = Math.max(1, Math.ceil((m.etaAt - now) / 36e5)), d = Math.floor(totalH / 24), hh = totalH % 24;
+            var feed = fedToday ? '<div class="xc-fd off">今天已经喂过啦，明天再来 🌙</div>'
+                : '<button class="xc-fd xc-feed" data-id="' + m.id + '">' + (turtle ? '🥬' : '🌾') + ' 喂一喂 · 提前 12 小时</button>';
+            return '<div class="xc-fl"><div class="xc-rt"><span>🇨🇳</span><div class="xc-ln2"><i style="left:' + (p * 100).toFixed(1) + '%">' + (turtle ? '🐢' : '🕊️') + '</i></div><span>🇲🇾</span></div>' +
+                '<div class="xc-lg">' + logs[Math.min(logs.length - 1, Math.floor(p * logs.length))] + '</div>' +
+                '<div class="xc-lg2">已走 ' + Math.round(p * 100) + '% · 还要约 ' + (d > 0 ? d + ' 天 ' + hh + ' 小时' : hh + ' 小时') + '</div>' + feed + '</div>';
+        }
         function render(){
-            if (!role) return; var b = $('xc-body'), near = b.scrollHeight - b.scrollTop - b.clientHeight < 80, h = '';
+            if (!role) return; var b = $('xc-body'), near = b.scrollHeight - b.scrollTop - b.clientHeight < 80, h = '', op = opened || [];
             if (!msgs.length) h = '<div class="xc-login" style="padding-top:60px;font-size:14px;line-height:1.8">还没有信～<br>写下第一封吧 ✉️</div>';
             msgs.forEach(function(m){
                 var me = m.from === role, st = stat(m), t = new Date(m.sentAt), ts = (t.getMonth() + 1) + '月' + t.getDate() + '日 ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
-                h += m.recalled ? '<div class="xc-gone">' + (me ? '你撤回了一封信' : '对方撤回了一封信') + ' · ' + ts + '</div>' : '<div class="xc-row ' + (me ? 'me' : 'ot') + '"><div class="xc-b">' + esc(m.text) + '</div><div class="xc-meta ' + (me ? st[1] : '') + '">' + (me ? st[0] + ' · ' : (m.from === 'user' ? (m.animal === 'turtle' ? '🐢 ' : '🕊️ ') : '⚡ ')) + ts + (me && (role === 'admin' || !m.readAt) ? ' · <span class="xc-rc" data-id="' + m.id + '">撤回</span>' : '') + '</div>' + (m.hidden ? '<div class="xc-meta fly">🔒 她撤回了这封信，她的页面已隐藏，只有你看得到</div>' : '') + '</div>';
+                if (m.recalled) { h += '<div class="xc-gone">' + (me ? '你撤回了一封信' : '对方撤回了一封信') + ' · ' + ts + '</div>'; return; }
+                if (!me && op.indexOf(m.id) < 0) {
+                    h += '<div class="xc-env" data-id="' + m.id + '"><div class="xc-envb"><div class="xc-paper"></div><div class="xc-front"></div><div class="xc-flap"></div></div>' +
+                        '<div class="xc-envt">' + (m.from === 'user' ? (m.animal === 'turtle' ? '🐢 乌龟' : '🕊️ 鸽子') + '送来了一封信' : '⚡ 一封来自远方的信') + ' · ' + ts + '</div><div class="xc-envs">轻点拆开 ✨</div></div>';
+                    return;
+                }
+                h += '<div class="xc-row ' + (me ? 'me' : 'ot') + (m.id === popId ? ' xc-pop' : '') + '"><div class="xc-b">' + esc(m.text) + '</div><div class="xc-meta ' + (me ? st[1] : '') + '">' +
+                    (me ? st[0] + ' · ' : (m.from === 'user' ? (m.animal === 'turtle' ? '🐢 ' : '🕊️ ') : '⚡ ')) + ts + (m.fed ? ' · 🍎×' + m.fed : '') +
+                    (me && (role === 'admin' || !m.readAt) ? ' · <span class="xc-rc" data-id="' + m.id + '">撤回</span>' : '') + '</div>' +
+                    (m.hidden ? '<div class="xc-meta fly">🔒 她撤回了这封信，她的页面已隐藏，只有你看得到</div>' : '') +
+                    (role === 'user' && me && !m.readAt && S() < m.etaAt ? flightCard(m) : '') + '</div>';
             });
             b.innerHTML = h; if (near || b.dataset.first !== '1') { b.scrollTop = b.scrollHeight; b.dataset.first = '1'; }
         }
         function badge(n){var e = $('xc-badge'); e.style.display = n ? 'block' : 'none'; e.innerText = n; $('xc-fab').className = n ? 'xc-ring' : ''}
         function refresh(mark){
             api('/api/messages' + (mark ? '?markRead=1' : '')).then(function(r){
-                skew = r.now - Date.now(); role = r.role; msgs = r.msgs;
+                skew = r.now - Date.now(); role = r.role; msgs = r.msgs; fedToday = !!r.fedToday; initOpened();
                 var n = isOpen ? 0 : msgs.filter(function(m){return m.from !== role && !m.readAt && !m.recalled}).length; badge(n); if (n > prevN) toast(n); prevN = n;
                 if (isOpen) render();
             }).catch(function(e){if (isOpen && /密码/.test(e.message)) xcLogout()});
@@ -6250,7 +6300,7 @@
             var days = Math.max(1, Math.ceil((m.etaAt - S()) / 864e5));
             var from = adm ? '🇲🇾 马来西亚' : '🇨🇳 中国', to = adm ? '🇨🇳 中国' : '🇲🇾 马来西亚';
             var line = adm ? '⚡ 信瞬间飞到啦！' : (turtle ? '🐢 乌龟驮着信，慢慢爬走啦～' : '🕊️ 鸽子带着信飞走啦～');
-            var eta = adm ? '对方马上就能收到' : '预计 ' + (turtle ? '9–13' : '5–9') + ' 天到达（这次约 ' + days + ' 天）';
+            var eta = adm ? '对方马上就能收到' : '预计 ' + (turtle ? '5–7' : '3–5') + ' 天到达（这次约 ' + days + ' 天）';
             var f = $('xc-fly');
             f.innerHTML = '<div class="xc-cloud" style="top:14%;left:100%">☁️</div><div class="xc-cloud" style="top:30%;left:140%;animation-duration:20s">☁️</div><div class="xc-cloud" style="top:62%;left:110%;animation-duration:17s">' + (turtle ? '🌊' : '☁️') + '</div>' +
                 '<div class="xc-ln" style="top:10%;font-size:20px;font-weight:bold">' + line + '</div>' +
@@ -6261,6 +6311,32 @@
             f.classList.add('show'); clearTimeout(flyT); flyT = setTimeout(window.xcFlyEnd, sec * 1000 + 2500);
         }
         window.xcFlyEnd = function(){clearTimeout(flyT); $('xc-fly').classList.remove('show'); refresh(false)};
+
+        // ---------- 拆信 / 喂食 ----------
+        function say(t){var e = $('xc-tip'); e.innerText = t; clearTimeout(sayT); sayT = setTimeout(function(){e.innerText = ''}, 4500)}
+        $('xc-body').addEventListener('click', function(e){
+            var el = e.target, body = this;
+            while (el && el !== body && !(el.classList && (el.classList.contains('xc-env') || el.classList.contains('xc-feed')))) el = el.parentNode;
+            if (!el || el === body) return;
+            if (el.classList.contains('xc-feed')) {
+                el.disabled = true;
+                api('/api/feed', {body: {id: el.getAttribute('data-id')}}).then(function(r){
+                    skew = r.now - Date.now(); fedToday = true;
+                    for (var i = 0; i < msgs.length; i++) if (msgs[i].id === r.msg.id) msgs[i] = r.msg;
+                    render(); say('🍎 吃饱啦！这封信提前了 12 小时');
+                    try { confetti({particleCount: 40, spread: 60, origin: {y: .7}}); } catch (er) {}
+                }).catch(function(er){el.disabled = false; say(er.message); if (/今天已经/.test(er.message)) { fedToday = true; render(); }});
+                return;
+            }
+            var id = el.getAttribute('data-id'), env = el.querySelector('.xc-envb');
+            if (!env || env.classList.contains('open')) return;
+            env.classList.add('open'); el.querySelector('.xc-envs').innerText = '✨';
+            setTimeout(function(){
+                (opened = opened || []).push(id); lsSet('xc_opened', JSON.stringify(opened));
+                popId = id; render(); popId = '';
+                try { confetti({particleCount: 35, spread: 55, origin: {y: .6}}); } catch (er) {}
+            }, 1400);
+        });
 
         // ---------- 新信提示条 ----------
         function toast(n){
