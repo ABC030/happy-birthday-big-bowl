@@ -2635,7 +2635,7 @@
                 card.dataset.index = i;
                 let media = '';
                 if (item.type === 'video') {
-                    media = `<video muted playsinline preload="metadata" src="${item.src}"></video>`;
+                    media = `<video muted playsinline webkit-playsinline="true" x5-playsinline="true" x5-video-player-type="h5-page" preload="metadata" src="${item.src}"></video>`;
                 } else {
                     media = `<div class="gallery-art">${item.icon}</div>`;
                 }
@@ -3674,6 +3674,7 @@
 
             const json = await res.json();
             const record = json && json.record ? json.record : {};
+            markCloudFresh();
 
             return {
                 records: Array.isArray(record.records) ? record.records : [],
@@ -3786,9 +3787,16 @@
             return cloudLoadPromise;
         }
 
+        // ===== 省 JSONBin 额度 =====
+        // 打开页面不再自动读云端。写入时 syncCloudState 自己会先读最新云端再合并，
+        // 所以这里不必再提前整页拉取。缓存时间戳用来决定「管理员面板」要不要重新读。
+        const CLOUD_TTL_MS = 10 * 60 * 1000;
+        function markCloudFresh() { try { localStorage.setItem('dawan_cloud_ts', String(Date.now())); } catch (e) {} }
+        function cloudIsFresh() { try { return Date.now() - (parseInt(localStorage.getItem('dawan_cloud_ts'), 10) || 0) < CLOUD_TTL_MS; } catch (e) { return false; } }
+        function hasCloudCache() { try { return !!localStorage.getItem('dawan_cloud_ts'); } catch (e) { return false; } }
         async function ensureCloudLoaded() {
-            if (cloudLoaded) return true;
-            return await fetchCloudHistory();
+            if (!cloudLoaded) cloudLoaded = true;
+            return true;
         }
 
         async function putCloudState(state) {
@@ -4293,6 +4301,7 @@
         // -----------------------------------------------------------
         function openAdminPanel() {
             document.getElementById('admin-modal').classList.add('show');
+            if (!cloudIsFresh()) fetchCloudHistory(true);   // 缓存超过 10 分钟才重新读
             switchAdminTab('history');
         }
 
@@ -4501,8 +4510,9 @@
         window.onload = async function() {
             generateBalloons();
 
-            // Load Cloud FIRST. No write is permitted until this finishes.
-            await fetchCloudHistory();
+            // 省额度：打开页面不再每次都读 jsonbin。这台设备已有云端缓存就直接用本地数据，
+            // 只有第一次来（还没有缓存）才读一次。写入、浇水、打开管理员面板时才会去云端。
+            if (!hasCloudCache()) await fetchCloudHistory();
 
             updateTreeVisual();
             checkWaterButton();
@@ -5829,8 +5839,8 @@
         .xm-card{position:relative;width:100%;max-width:400px;max-height:92vh;max-height:92dvh;overflow-y:auto;background:linear-gradient(180deg,#fff7f0,#ffe3e3);border:3px solid #c1121f;border-radius:22px;padding:16px 14px;color:#3b1a1a;text-align:center;box-shadow:0 0 30px rgba(255,215,0,.45)}
         .xm-x{position:absolute;top:8px;right:12px;background:none;border:none;font-size:22px;cursor:pointer;color:#7f1d1d}
         .xm-title{font-size:19px;font-weight:bold;color:#c1121f;margin:2px 0 8px}
-        .xm-tabs{display:flex;gap:6px;margin:6px 0 10px}
-        .xm-tab{flex:1;padding:8px 2px;font-size:13px;font-weight:bold;border:none;border-radius:10px;background:#14532d;color:#fff;cursor:pointer;font-family:inherit}
+        .xm-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+        .xm-tab{flex:1 1 40%;padding:8px 2px;font-size:13px;font-weight:bold;border:none;border-radius:10px;background:#14532d;color:#fff;cursor:pointer;font-family:inherit}
         .xm-tab.on{background:#c1121f}
         .xm-btn{background:#ffd700;color:#3a1150;border:none;border-radius:20px;padding:9px 16px;font-size:14px;font-weight:bold;cursor:pointer;font-family:inherit;margin:4px}
         .xm-pane{display:none}.xm-pane.on{display:block}
@@ -5878,6 +5888,8 @@
             <div class="xm-tabs">
                 <button class="xm-tab on" data-t="call">📞 圣诞来电</button>
                 <button class="xm-tab" data-t="photo">🎄 照片挂饰</button>
+                <button class="xm-tab" data-t="year">🎞️ 时光机⏳</button>
+                <button class="xm-tab" data-t="future">🧧 展开未来</button>
             </div>
             <div class="xm-pane on" id="xm-p-call">
                 <div style="font-size:60px">🎅📱</div>
@@ -5888,6 +5900,21 @@
                 <p class="xm-p">点树上的金色圆圈，把照片挂上去；点挂好的照片可以放大 ✨<br>嘿嘿，把三张挂满哦💫🌟</p>
                 <div id="xm-tree"><span class="base">🎄</span></div>
                 <div id="xm-photo-ctl"></div>
+            </div>
+            <div class="xm-pane" id="xm-p-year">
+                <div style="font-size:60px">🎞️</div>
+                <p class="xm-p" id="xm-yr-tx"></p>
+                <button class="xm-btn" id="xm-yr-btn" onclick="xsOpen()">▶ 开启时光之旅</button>
+            </div>
+            <div class="xm-pane" id="xm-p-future">
+                <div id="fu-title" style="font-size:18px;font-weight:bold;color:#c1121f">🧧 集五福</div>
+                <p class="xm-p">每到一个日子，解锁一张福卡。集齐五张，放一场终极烟花 🎆</p>
+                <div class="fu-grid" id="fu-grid"></div>
+                <div id="fu-prog" class="xm-p"></div>
+                <div id="fu-msg"></div>
+                <button class="xm-btn" onclick="xwOpen({})">🎆 放烟花</button>
+                <button class="xm-btn" onclick="xwOpen({countdown:true})">⏳ 跨年倒数</button>
+                <button class="xm-btn" id="fu-final">🔒 集齐五福解锁终极烟花</button>
             </div>
             <div style="margin-top:10px"><button class="xm-btn" id="xm-snowbtn" onclick="xmasToggleSnow()">❄️ 关闭下雪</button></div>
         </div>
@@ -5938,6 +5965,11 @@
         for (var i = 0; i < 70; i++) flakes.push({x:Math.random()*innerWidth, y:Math.random()*innerHeight, r:1+Math.random()*2.6, v:.6+Math.random()*1.4, p:Math.random()*100});
         addEventListener('resize', resize);
         window.xmasToggleSnow = function(){snowOn = !snowOn; lsSet('xmas_snow', snowOn ? '1' : '0'); applySnow()};
+        // 播放视频时临时关掉雪花动画（盖在上面也在白白耗电），结束后按原设置恢复
+        window.xmasFx = function(on){
+            if (on) applySnow();
+            else { if (raf) { cancelAnimationFrame(raf); raf = null; } cv.style.display = 'none'; $('xmas-bg').style.display = 'none'; }
+        };
 
         // ---------- 弹窗 / 页签 ----------
         window.xmasOpen = function(){$('xmas-modal').classList.add('show'); renderTree()};
@@ -5955,7 +5987,7 @@
         function bgmResume(){var a = $('bgm-audio'); if (a && bgmWas) { try { a.play(); } catch (e) {} } bgmWas = false}
 
         // ---------- 铃声（合成《Jingle Bells》）+ 震动 ----------
-        var ac = null, ringT = null, vibT = null;
+        var ac = null, ringT = null, vibT = null, ringEl = null, ringOK = false, ringing = false;
         var TUNE = [[659,1],[659,1],[659,2],[659,1],[659,1],[659,2],[659,1],[784,1],[523,1.5],[587,.5],[659,4]];
         function playTune(){
             if (!ac) return; var t = ac.currentTime + .05;
@@ -5965,29 +5997,64 @@
                 o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + n[1] * .2); t += n[1] * .2;
             });
         }
-        function startRing(){
+        function startTune(){
             try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
             playTune(); ringT = setInterval(playTune, 5000);
+        }
+        function startRing(){
+            ringing = true;
+            if (!ringOK && !ringT) startTune();           // 铃声文件播不了时，退回到合成铃声
             function vib(){ try { navigator.vibrate && navigator.vibrate([500, 250, 500, 250, 500]); } catch (e) {} }
             vib(); vibT = setInterval(vib, 2800);
         }
         function stopRing(){
-            clearInterval(ringT); clearInterval(vibT);
+            ringing = false; clearInterval(ringT); ringT = null; clearInterval(vibT);
+            if (ringEl) { try { ringEl.pause(); ringEl.currentTime = 0; } catch (e) {} }
             try { navigator.vibrate && navigator.vibrate(0); } catch (e) {}
         }
 
         // ---------- 圣诞来电流程 ----------
         var scr = $('xscr'), ov = $('xcall');
-        function showErr(f){var d = document.createElement('div'); d.className = 'xerr'; d.innerHTML = '⚠️ 视频没加载出来：请确认 <b>' + f + '</b> 和网页放在同一文件夹（H.264 的 MP4）'; scr.appendChild(d)}
+        function enterMedia(){if (window.xvFree) xvFree(); if (window.xmasFx) xmasFx(false)}
+        function leaveMedia(){if (window.xvRestore) xvRestore(); if (window.xmasFx) xmasFx(true)}
+        function releaseStageVideo(){   // 把上一个视频彻底放掉，别让它一直占着解码器
+            var o = scr.querySelector('video'); if (!o) return;
+            try { o.pause(); o.removeAttribute('src'); o.load(); } catch (e) {}
+        }
+        function showErr(f, c){
+            var why = {1: '播放被中止', 2: '网络中断', 3: '这台手机解不了这段视频', 4: '找不到文件或格式不支持'}[c] || '没加载出来';
+            var d = document.createElement('div'); d.className = 'xerr';
+            d.innerHTML = '⚠️ ' + why + (c ? '（错误代码 ' + c + '）' : '') + '<br>文件 <b>' + f + '</b> 请和网页放在同一文件夹，且是 H.264 的 MP4'; scr.appendChild(d);
+        }
         function closeCall(){
-            stopRing(); ov.classList.remove('show'); scr.innerHTML = '';
+            stopRing(); releaseStageVideo(); ov.classList.remove('show'); scr.innerHTML = ''; leaveMedia();
             bgmResume();
         }
         function playStage(src, onDone){
-            scr.innerHTML = '<video class="xvid" playsinline webkit-playsinline preload="auto" autoplay></video><button class="xhang" title="挂断">📵</button>';
-            var v = scr.querySelector('video'), done = false;
+            releaseStageVideo(); scr.innerHTML = '<video class="xvid" playsinline webkit-playsinline="true" x5-playsinline="true" x5-video-player-type="h5-page" x5-video-orientation="portrait" preload="auto"></video><button class="xhang" title="挂断">📵</button>';
+            var v = scr.querySelector('video'), done = false, retry = 0, lastT = 0;
             function end(){if (done) return; done = true; try { v.pause(); } catch (e) {} onDone()}
-            v.onerror = function(){showErr(src)};
+            v.ontimeupdate = function(){lastT = v.currentTime};
+            v.onerror = function(){
+                var c = v.error ? v.error.code : 0;
+                if (!c || c === 1) return;                // 微信内置浏览器有时会误报 error（此时 v.error 为空），视频其实在正常播放：忽略
+                if ((c === 2 || c === 3) && retry < 3) {   // 网络中断 / 解码出错：重新加载，回到刚才的位置继续
+                    retry++; v.src = src;
+                    v.addEventListener('loadedmetadata', function f(){
+                        v.removeEventListener('loadedmetadata', f);
+                        try { if (lastT > 0) v.currentTime = lastT; } catch (e) {} var q = v.play(); if (q && q.catch) q.catch(function(){v.controls = true});
+                    });
+                    return;
+                }
+                if (!v.paused && v.readyState >= 2) return;
+                showErr(src, c);
+            };
+            v.onloadedmetadata = function(){
+                setTimeout(function(){
+                    var n = -1; try { if (v.getVideoPlaybackQuality) n = v.getVideoPlaybackQuality().totalVideoFrames; } catch (e) {}
+                    if (!v.paused && v.currentTime > 1 && v.videoWidth === 0 && n === 0) showErr(src, 3);
+                }, 2500);
+            };
             v.onended = end; scr.querySelector('.xhang').onclick = end;
             v.src = src; var p = v.play(); if (p && p.catch) p.catch(function(){v.controls = true});
         }
@@ -6028,7 +6095,13 @@
         }
         window.xmasStartCall = function(){
             try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-            xmasClose(); bgmPause(); ov.classList.add('show');
+            // 铃声用真正的音频文件（iPhone 上比网页合成声音可靠）；播不了才退回合成铃声
+            try {
+                ringEl = ringEl || new Audio('xmas-ring.mp3'); ringEl.loop = true; ringOK = true;
+                ringEl.onerror = function(){ringOK = false; if (ringing && !ringT) startTune()};
+                var rp = ringEl.play(); if (rp && rp.catch) rp.catch(function(){ringOK = false; if (ringing && !ringT) startTune()});
+            } catch (e) { ringOK = false; }
+            xmasClose(); bgmPause(); enterMedia(); ov.classList.add('show');
             scr.innerHTML = '<div class="xin"><div class="xst" style="margin-top:200px">📱 手机在响……</div></div>';
             setTimeout(function(){ringStage(); startRing()}, 900);
         };
@@ -6047,7 +6120,7 @@
             return d;
         }
         function bless(){
-            xmasClose(); bgmPause(); ov.classList.add('show');
+            xmasClose(); bgmPause(); enterMedia(); ov.classList.add('show');
             playStage(CFG.blessVideo, closeCall);
         }
         function renderTree(){
@@ -6312,6 +6385,8 @@
         }
         window.xcFlyEnd = function(){clearTimeout(flyT); $('xc-fly').classList.remove('show'); refresh(false)};
 
+        window.xcStatsFetch = function(){return pass ? api('/api/messages') : Promise.reject(new Error('no pass'))};
+
         // ---------- 拆信 / 喂食 ----------
         function say(t){var e = $('xc-tip'); e.innerText = t; clearTimeout(sayT); sayT = setTimeout(function(){e.innerText = ''}, 4500)}
         $('xc-body').addEventListener('click', function(e){
@@ -6359,6 +6434,555 @@
         if (pass && ready()) api('/api/login').then(function(r){role = r.role; skew = r.now - Date.now(); refresh(false)}).catch(function(){});
         setInterval(function(){if (pass && role && !isOpen && !document.hidden) refresh(false)}, 30000);
         document.addEventListener('visibilitychange', function(){if (!document.hidden && pass && role) refresh(isOpen)});
+    })();
+    </script>
+
+    <!-- ===== 🧧 展开未来：集五福 + 烟花 FUTURE ADDON ===== -->
+    <style>
+        .fu-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0 6px}
+        .fu-c{height:86px;border-radius:10px;border:2px solid #bbb;background:#eee;color:#999;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:11px;line-height:1.5}
+        .fu-c b{font-size:24px}
+        .fu-c.on{border-color:#c1121f;background:linear-gradient(#e63946,#a4161a);color:#ffd700;animation:xmasPulse 2s infinite}
+        .fu-c.got{border-color:#d4af37;background:linear-gradient(#ffe066,#f5b800);color:#7f1d1d;animation:none}
+        #fu-msg{min-height:20px;font-size:12px;color:#c1121f;margin-bottom:4px}
+        #fw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:12950;display:none;background:#050a18}
+        #fw.show{display:block}
+        #fw canvas{position:absolute;top:0;left:0;touch-action:none}
+        #fw-x{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:3;background:rgba(255,255,255,.18);border:none;color:#fff;font-size:20px;border-radius:18px;padding:6px 12px;cursor:pointer}
+        #fw-cd{position:absolute;top:calc(60px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;color:#ffd700;font-weight:bold;font-size:22px;z-index:2;pointer-events:none;text-shadow:0 0 12px #e63946}
+        #fw-note{position:absolute;left:14px;right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:3;display:none;background:rgba(127,29,29,.9);border:2px solid #ffd700;border-radius:16px;padding:14px;color:#fff;text-align:center;line-height:1.8;font-size:15px}
+        #fw-bar{position:absolute;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:3;display:flex;gap:8px}
+        #fw-bar input{flex:1;min-width:0;font-size:16px;border-radius:22px;border:2px solid #ffd700;padding:10px 14px;background:rgba(255,255,255,.95);color:#3b1a1a;outline:none}
+        #fw-bar button{border:none;border-radius:22px;background:#ffd700;color:#3a1150;font-weight:bold;font-size:15px;padding:0 18px;cursor:pointer;font-family:inherit}
+    </style>
+
+    <div id="fw">
+        <canvas id="fw-c"></canvas>
+        <div id="fw-cd"></div>
+        <button id="fw-x">✕</button>
+        <div id="fw-note"></div>
+        <div id="fw-bar"><input id="fw-in" maxlength="8" placeholder="打字变烟花（最多 8 个字）" autocomplete="off" /><button id="fw-go">🎆 放</button></div>
+    </div>
+
+    <script>
+    (function () {
+        // ============ 👇 在这里改福卡的日期和祝福语 ============
+        var FU = {
+            year: 2027,
+            newYearAt: '2027-01-01T00:00:00+08:00',   // 跨年倒数的目标时间（马来西亚/中国同一时区）
+            cards: [
+                // date = 这一天 00:00 解锁。除夕/春节/元宵我按 2027-02-05 / 02-06 / 02-20 填的，请你再核对一下
+                {name: '平安福', date: '2026-12-31', text: '愿你这一年平平安安，走到哪里都有人惦记 🏮'},
+                {name: '健康福', date: '2027-01-01', text: '愿你身体棒棒，吃得香睡得好，精力满满 🍀'},
+                {name: '喜乐福', date: '2027-02-05', text: '愿你每天都有一件小事，让你笑出声 🎈'},
+                {name: '财运福', date: '2027-02-06', text: '愿你的钱包越来越鼓，好运自己找上门 🧧'},
+                {name: '胜意福', date: '2027-02-20', text: '愿你所求皆如愿，所行化坦途，万事胜意 🌟'}
+            ]
+        };
+        // ===================================================================
+        function $(id){return document.getElementById(id)}
+        function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+        function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+        function pick(a){return a[Math.floor(Math.random() * a.length)]}
+        function pad(n){return ('0' + n).slice(-2)}
+        var T = new Date(FU.newYearAt).getTime();
+
+        // ---------- 集五福 ----------
+        function preview(){return lsGet('fu_preview') === '1'}
+        function unl(i){return preview() || Date.now() >= new Date(FU.cards[i].date + 'T00:00:00+08:00').getTime()}
+        function got(){try{return JSON.parse(lsGet('fu_got') || '[]')}catch(e){return []}}
+        function dl(d){return parseInt(d.slice(5, 7), 10) + '月' + parseInt(d.slice(8, 10), 10) + '日'}
+        function renderFu(){
+            var g = got(), h = '', n = 0;
+            FU.cards.forEach(function(c, i){
+                var u = unl(i), has = g.indexOf(i) > -1; if (has) n++;
+                h += '<div class="fu-c ' + (has ? 'got' : (u ? 'on' : '')) + '" data-i="' + i + '"><b>' + (u ? '福' : '🔒') + '</b><span>' + (u ? c.name : dl(c.date)) + '</span></div>';
+            });
+            $('fu-grid').innerHTML = h; $('fu-prog').innerText = '已集 ' + n + ' / ' + FU.cards.length;
+            var f = $('fu-final'), ok = n >= FU.cards.length;
+            f.disabled = !ok; f.style.opacity = ok ? 1 : .5; f.innerText = ok ? '🎊 终极烟花' : '🔒 集齐五福解锁终极烟花';
+        }
+        $('fu-grid').onclick = function(e){
+            var el = e.target; while (el && el !== this && !el.getAttribute('data-i')) el = el.parentNode;
+            if (!el || el === this) return; var i = +el.getAttribute('data-i'), c = FU.cards[i];
+            if (!unl(i)) { $('fu-msg').innerText = '🔒 ' + dl(c.date) + '才能打开，别急～'; return; }
+            $('fu-msg').innerText = '';
+            xwOpen({text: c.name, note: '<b style="color:#ffd700;font-size:18px">福 · ' + c.name + '</b><br>' + c.text, ok: function(){
+                var g = got(); if (g.indexOf(i) < 0) { g.push(i); lsSet('fu_got', JSON.stringify(g)); }
+                renderFu();
+                if (g.length >= FU.cards.length) { $('fw-cd').innerText = '🎉 五福集齐啦！'; finalShow(); }
+            }});
+        };
+        $('fu-final').onclick = function(){if (!this.disabled) xwOpen({words: FU.cards.map(function(c){return c.name}).concat([FU.year + ' 快乐'])})};
+        var tapN = 0; $('fu-title').onclick = function(){
+            if (++tapN >= 5) { tapN = 0; lsSet('fu_preview', preview() ? '0' : '1'); renderFu(); $('fu-msg').innerText = preview() ? '🛠️ 预览模式：全部解锁' : '🛠️ 预览模式已关闭'; }
+        };
+        var tab = document.querySelector('.xm-tab[data-t="future"]'); if (tab) tab.addEventListener('click', renderFu);
+        renderFu();
+
+        // ---------- 烟花引擎 ----------
+        var cv = $('fw-c'), cx = cv.getContext('2d'), W = 0, H = 0, parts = [], rockets = [], raf = null, tms = [], lastAuto = 0, cdOn = false, cdDone = false, hasText = false;
+        var COL = ['#ff4d4d', '#ffd700', '#2ecc71', '#ffffff', '#ff9f43', '#ffb3b3'];
+        function size(){
+            var D = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+            cv.width = W * D; cv.height = H * D; cv.style.width = W + 'px'; cv.style.height = H + 'px'; cx.setTransform(D, 0, 0, D, 0, 0);
+        }
+        function tm(fn, ms){tms.push(setTimeout(fn, ms))}
+        function isOpen(){return $('fw').classList.contains('show')}
+        function burst(x, y, col){
+            var n = 70 + Math.floor(Math.random() * 40), c = col || pick(COL);
+            for (var i = 0; i < n; i++) { var a = Math.random() * 6.283, s = 1 + Math.random() * 4.5; parts.push({x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, c: c, l: 0, max: 70 + Math.random() * 40, m: 0}); }
+        }
+        function launch(tx, ty, fn){rockets.push({sx: W / 2 + (Math.random() - .5) * W * .5, sy: H, tx: tx, ty: ty, f: 0, fn: fn, x: 0, y: 0})}
+        function textBurst(txt, cy){
+            var len = Math.max(txt.length, 1), fs = Math.min(110, Math.floor(W * .86 / len)), oc = document.createElement('canvas');
+            oc.width = W; oc.height = Math.ceil(fs * 1.4); var o = oc.getContext('2d');
+            o.fillStyle = '#fff'; o.font = 'bold ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif'; o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillText(txt, W / 2, oc.height / 2);
+            var d = o.getImageData(0, 0, oc.width, oc.height).data, pts = [], step = Math.max(3, Math.round(fs / 22));
+            for (var y = 0; y < oc.height; y += step) for (var x = 0; x < oc.width; x += step) if (d[(y * oc.width + x) * 4 + 3] > 128) pts.push([x, y]);
+            if (pts.length > 900) { var k = Math.ceil(pts.length / 900); pts = pts.filter(function(_, i){return i % k === 0}); }
+            var top = cy - oc.height / 2, pal = ['#ffd700', '#ffffff', '#ffb347', '#ff6b6b'];
+            launch(W / 2, cy, function(){pts.forEach(function(p){parts.push({x: W / 2, y: cy, tx: p[0], ty: top + p[1], c: pick(pal), l: 0, m: 1, vx: 0, vy: 0, f: 0})})});
+        }
+        function fmt(ms){
+            var s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+            return (d ? d + ' 天 ' : '') + pad(h) + ':' + pad(m) + ':' + pad(s % 60);
+        }
+        function randBurst(){var x = W * (.12 + Math.random() * .76), y = H * (.12 + Math.random() * .36); launch(x, y, function(){burst(x, y)})}
+        function frame(){
+            if (!isOpen()) { raf = null; return; }
+            var now = Date.now();
+            cx.globalCompositeOperation = 'source-over'; cx.fillStyle = 'rgba(5,10,24,.25)'; cx.fillRect(0, 0, W, H);
+            cx.globalCompositeOperation = 'lighter';
+            if (cdOn && !cdDone) {
+                var left = T - now;
+                if (left <= 0) { cdDone = true; $('fw-cd').innerText = ''; textBurst(FU.year + ' 快乐', H * .38); for (var k = 0; k < 16; k++) tm(randBurst, 1500 + k * 650); }
+                else $('fw-cd').innerText = left > 10000 ? '距离 ' + FU.year + ' 还有 ' + fmt(left) : String(Math.ceil(left / 1000));
+            } else if (!hasText && now - lastAuto > 1500 + Math.random() * 800) { lastAuto = now; randBurst(); }
+            for (var i = rockets.length - 1; i >= 0; i--) {
+                var r = rockets[i]; r.f++; var q = r.f / 32, e = 1 - Math.pow(1 - q, 3);
+                r.x = r.sx + (r.tx - r.sx) * e; r.y = r.sy + (r.ty - r.sy) * e;
+                cx.fillStyle = '#fff'; cx.fillRect(r.x - 1.5, r.y - 1.5, 3, 3);
+                if (q >= 1) { rockets.splice(i, 1); r.fn(); }
+            }
+            hasText = false;
+            for (var j = parts.length - 1; j >= 0; j--) {
+                var p = parts[j], a = 1; p.l++;
+                if (p.m === 1) {
+                    hasText = true;
+                    if (p.l < 60) { p.x += (p.tx - p.x) * .1; p.y += (p.ty - p.y) * .1; }
+                    else if (p.l < 170) { p.x = p.tx + Math.sin((p.l + p.tx) * .2) * .4; p.y = p.ty; }
+                    else { if (!p.f) { p.f = 1; p.vx = (Math.random() - .5) * 1.5; p.vy = -Math.random() * .5; } p.vy += .04; p.x += p.vx; p.y += p.vy; a = 1 - (p.l - 170) / 60; }
+                } else { p.vy += .05; p.vx *= .985; p.vy *= .985; p.x += p.vx; p.y += p.vy; a = 1 - p.l / p.max; }
+                if (a <= 0) { parts.splice(j, 1); continue; }
+                cx.globalAlpha = a; cx.fillStyle = p.c; cx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+            }
+            cx.globalAlpha = 1; raf = requestAnimationFrame(frame);
+        }
+        function finalShow(){
+            var ws = FU.cards.map(function(c){return c.name}).concat([FU.year + ' 快乐']);
+            ws.forEach(function(w, i){tm(function(){if (isOpen()) textBurst(w, H * .38)}, 1200 + i * 2800)});
+        }
+        var closeCb = null;
+        function closeFw(){
+            $('fw').classList.remove('show'); tms.forEach(clearTimeout); tms = [];
+            var cb = closeCb; closeCb = null; if (cb) cb();
+        }
+        // o: {text, note, ok, words, countdown, autoClose, onClose}
+        window.xwOpen = function(o){
+            o = o || {}; tms.forEach(clearTimeout); tms = []; parts = []; rockets = []; hasText = false;
+            $('fw').classList.add('show'); size(); cdOn = !!o.countdown && Date.now() < T; cdDone = false; $('fw-cd').innerText = '';
+            var n = $('fw-note'); n.style.display = 'none';
+            if (o.note) {
+                n.innerHTML = o.note + '<br><button class="xm-btn" id="fw-ok">收下福卡 🧧</button>'; n.style.display = 'block';
+                $('fw-ok').onclick = function(){n.style.display = 'none'; if (o.ok) o.ok()};
+            }
+            if (o.text) tm(function(){textBurst(o.text, H * .34)}, 300);
+            closeCb = o.onClose || null; if (o.autoClose) tm(closeFw, o.autoClose);
+            if (o.words) o.words.forEach(function(w, i){tm(function(){if (isOpen()) textBurst(w, H * .38)}, 600 + i * 2800)});
+            lastAuto = Date.now() + 800; if (!raf) raf = requestAnimationFrame(frame);
+        };
+        $('fw-x').onclick = closeFw;
+        cv.addEventListener('pointerdown', function(e){var x = e.clientX, y = e.clientY; launch(x, y, function(){burst(x, y)})});
+        function go(){var t = $('fw-in').value.trim(); if (!t) return; textBurst(t.slice(0, 8), H * .4); $('fw-in').value = ''; $('fw-in').blur()}
+        $('fw-go').onclick = go; $('fw-in').onkeydown = function(e){if (e.key === 'Enter' && !e.isComposing) go()};
+        addEventListener('resize', function(){if (isOpen()) size()});
+
+        // 跨年零点：页面开着时，23:59:50 自动弹出倒数，零点放烟花
+        var fired = false;
+        setInterval(function(){
+            var now = Date.now();
+            if (!fired && now >= T - 10000 && now < T + 60000) { fired = true; var m = $('xmas-modal'); if (m) m.classList.remove('show'); xwOpen({countdown: true}); }
+        }, 1000);
+    })();
+    </script>
+
+        <!-- ===== 🎞️ 年度回顾 STORY ADDON（2025.8 – 2026.10）===== -->
+    <style>
+        #xs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:12900;display:none;background:#000}
+        #xs.show{display:block}
+        .xs-st{position:relative;width:100%;max-width:460px;height:100%;margin:0 auto;overflow:hidden;background:linear-gradient(160deg,#0b3d2e,#14532d 40%,#7f1d1d);color:#fff;text-align:center;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+        .xs-bars{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;display:flex;gap:3px;z-index:5}
+        .xs-bars i{flex:1;height:3px;background:rgba(255,255,255,.35);border-radius:2px;overflow:hidden}
+        .xs-bars b{display:block;height:100%;width:0;background:#fff}
+        .xs-top{position:absolute;top:calc(20px + env(safe-area-inset-top,0px));left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;z-index:5;font-size:15px;font-weight:bold;text-shadow:0 1px 4px #000}
+        .xs-btn{background:rgba(0,0,0,.4);border:none;color:#fff;border-radius:16px;padding:6px 11px;font-size:16px;cursor:pointer;font-family:inherit;margin-left:6px}
+        .xs-v,.xs-ph{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+        .xs-mid{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px 16px;box-sizing:border-box;z-index:1}
+        .xs-cap{position:absolute;left:0;right:0;bottom:0;padding:50px 20px calc(30px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(0,0,0,.8));font-size:16px;line-height:1.8;z-index:4;white-space:pre-wrap}
+        .xs-h{font-size:24px;font-weight:bold;margin:10px 0;color:#ffd700}
+        .xs-p{font-size:15px;line-height:1.9}
+        .xs-hint{position:absolute;bottom:calc(36px + env(safe-area-inset-bottom,0px));left:0;right:0;font-size:12px;opacity:.7}
+        .xs-link{display:inline-block;margin-top:14px;padding:10px 18px;border:none;border-radius:20px;background:#e63946;color:#fff;font-size:15px;font-weight:bold;text-decoration:none;cursor:pointer;font-family:inherit}
+        .xs-link.gold{background:#ffd700;color:#3a1150}
+        .xs-err{font-size:13px;line-height:1.7;background:rgba(0,0,0,.6);padding:12px;border-radius:12px}
+        #xs-poster{width:330px;max-width:90vw;box-sizing:border-box;padding:14px 12px;border-radius:16px;background:linear-gradient(160deg,#0b3d2e,#14532d 40%,#7f1d1d);border:3px solid #ffd700;color:#fff}
+        .xs-pt{font-size:17px;font-weight:bold;color:#ffd700;margin-bottom:10px}
+        #xs{--g1:#ffe3f0;--g2:#ffa6cf;--g3:#ff7eb6;--ttl-solid:#ffb3d6;--ttl-glow:rgba(255,90,150,.75)}
+        .xs-ttl{font-family:var(--ttl-font,'ZCOOL KuaiLe',serif);font-weight:normal;font-size:34px;line-height:1.5;letter-spacing:1px;margin:10px 0 6px;padding:0 6px;background:linear-gradient(180deg,var(--g1),var(--g2) 55%,var(--g3));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;filter:drop-shadow(0 2px 5px rgba(0,0,0,.5)) drop-shadow(0 0 10px var(--ttl-glow))}
+        @supports not ((-webkit-background-clip:text) or (background-clip:text)){.xs-ttl{color:var(--ttl-solid);-webkit-text-fill-color:currentColor}}
+        .xs-ttl2{font-family:var(--ttl-font,'ZCOOL KuaiLe',serif);font-weight:normal;font-size:20px;line-height:1.5;letter-spacing:1px;color:var(--ttl-solid);text-shadow:0 2px 0 rgba(60,0,25,.55),0 0 12px var(--ttl-glow)}
+        .xs-pr{font-size:13px;font-weight:normal;color:#ffd700;margin-top:2px;letter-spacing:1px}
+        .xs-pg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+        .xs-pc{position:relative;height:100px;border-radius:6px;overflow:hidden;background:linear-gradient(160deg,#a4161a,#5c0a0e)}
+        .xs-ph2{position:absolute;top:0;right:0;bottom:0;left:0;background-size:cover;background-position:center}
+        .xs-fw{position:relative}
+        #xs-fuo{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;opacity:.95}
+        .xs-lay{position:absolute;top:0;left:0;width:100%;height:100%}
+        .xs-pt2{position:relative;height:100px;border-radius:6px;cursor:pointer}
+        .xs-pt2 i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-size:10px;line-height:17px;color:#ffe9a8;background:rgba(40,0,0,.62);border-radius:0 0 6px 6px}
+        .xs-pt2 u{position:absolute;top:3px;right:4px;text-decoration:none;font-size:12px;color:#7CFC9A;font-weight:bold;text-shadow:0 0 3px #000}
+        .xs-pc i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-size:9px;background:rgba(0,0,0,.6);line-height:14px}
+        .xs-pf{margin-top:10px;font-size:13px;line-height:1.7}
+        body.xs-lock,body.xs-lock *{animation-play-state:paused !important}
+        .xs-pc{cursor:pointer}
+        .xs-pc u{position:absolute;top:2px;right:3px;text-decoration:none;font-size:11px;color:#2ecc71;font-weight:bold;text-shadow:0 0 3px #000}
+        #xs-poster.xs-clean u{display:none}
+        .xs-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+        #xs-pimg{position:absolute;top:0;left:0;right:0;bottom:0;z-index:8;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+    </style>
+
+    <div id="xs"><div class="xs-st" id="xs-st">
+        <div class="xs-bars" id="xs-bars"></div>
+        <div class="xs-top"><span><button class="xs-btn xs-ui" id="xs-menu" style="margin:0 8px 0 0;display:none">☰ 目录</button><span id="xs-mo"></span></span><span><button class="xs-btn xs-ui" id="xs-snd">🔇</button><button class="xs-btn xs-ui" id="xs-x">✕</button></span></div>
+        <video class="xs-v" id="xs-v" playsinline webkit-playsinline="true" x5-playsinline="true" x5-video-player-type="h5-page" x5-video-orientation="portrait" preload="auto"></video>
+        <img class="xs-ph" id="xs-ph" alt="">
+        <div class="xs-mid" id="xs-mid"></div>
+        <div class="xs-cap" id="xs-cap"></div>
+    </div></div>
+
+    <script>
+    (function () {
+        // ============ 👇 年度回顾内容：改这里就行（文件放在和网页同一个文件夹）============
+        // 视频命名：2025-08.mp4 … 2026-10.mp4；封面图命名：2025-08.jpg … 2026-10.jpg
+        var CFG = {
+            unlock: '',                       // 想到某天才解锁就填日期，例如 '2026-12-31'；留空 = 随时可看
+            title: '嘿嘿，这些都是被定格的瞬间，别让美好瞬间被时光偷走📸',
+            titleFont: 'Ma Shan Zheng',       // 标题字体。可换：Long Cang（龙藏体·随性手写）/ Zhi Mang Xing（志莽行书）/ Liu Jian Mao Cao（柳建毛草）/ ZCOOL XiaoWei（站酷小薇·优雅）
+            titleColor: 'pink',               // 标题颜色。可换：pink 粉色 / mint 薄荷绿 / sky 天蓝 / white 暖白 / gold 金色
+            range: '2025.8 – 2026.10',
+            sub: '一个月一段回忆',
+            posterLine: '打开记忆的钥匙🗝️',
+            // [年-月, 底部那句话]
+            months: [
+                ['2025-08', 'Fiction'], ['2025-09', 'La Vie en Rose'], ['2025-10', '落了白'],
+                ['2025-11', '小舞蹈'], ['2025-12', '繁花'],
+                ['2026-01', 'Like That'], ['2026-02', '🤗😎'], ['2026-03', '江南Style'],
+                ['2026-04', '红尘客栈'], ['2026-05', '伯虎说(1)'], ['2026-06', 'Fast Cars & Superstars'],
+                ['2026-07', '伯虎说(2)'], ['2026-08', '左手指月'], ['2026-09', '暮光回响'],
+                ['2026-10', '恋爱告急']
+            ],
+            fwAfter: '2025-12',               // 这个月之后插入跨年烟花
+            fwText: '2026 快乐',
+            endTitle: '回首过往，展开未来',
+            endText: '这一段回忆就到这里\n接下来，还有 5 张福卡在等你 🧧'
+        };
+        // =================================================================================
+        function $(id){return document.getElementById(id)}
+        function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+        function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+        function esc(s){return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+        function lab(k){return k.slice(0, 4) + ' · ' + parseInt(k.slice(5), 10) + '月'}
+        function shortLab(k){return k.slice(2, 4) + '.' + parseInt(k.slice(5), 10)}
+
+        var TITLE_COLORS = {      // [渐变上, 渐变中, 渐变下, 纯色, 发光色]
+            pink: ['#ffe3f0', '#ffa6cf', '#ff7eb6', '#ffb3d6', 'rgba(255,90,150,.75)'],
+            mint: ['#e6fff6', '#8ff0c9', '#3fd6a5', '#9ff3d2', 'rgba(60,220,170,.7)'],
+            sky:  ['#eaf6ff', '#9fd4ff', '#5fb0ff', '#a8d8ff', 'rgba(80,160,255,.7)'],
+            white: ['#ffffff', '#fff3df', '#ffe2b8', '#fff4e0', 'rgba(255,230,180,.7)'],
+            gold: ['#fff2a8', '#ffd700', '#ffb300', '#ffd700', 'rgba(255,200,0,.6)']
+        };
+        (function(){
+            var c = TITLE_COLORS[CFG.titleColor] || TITLE_COLORS.pink, st = $('xs').style;
+            st.setProperty('--g1', c[0]); st.setProperty('--g2', c[1]); st.setProperty('--g3', c[2]); st.setProperty('--ttl-solid', c[3]); st.setProperty('--ttl-glow', c[4]);
+            var f = CFG.titleFont; if (!f) return;
+            st.setProperty('--ttl-font', "'" + f + "','Kaiti SC','STKaiti','KaiTi','ZCOOL KuaiLe',serif");
+            // 只向字体服务请求标题里用到的字，下载很小（用和网站相同的国内可访问镜像）
+            var dup = {}, chars = (CFG.title + CFG.range).split('').filter(function(ch){var n = ch.charCodeAt(0); if (n >= 0xD800 && n <= 0xDFFF) return false; if (dup[ch]) return false; dup[ch] = 1; return true}).join('');
+            var l = document.createElement('link'); l.rel = 'stylesheet';
+            l.href = 'https://fonts.loli.net/css2?family=' + encodeURIComponent(f).replace(/%20/g, '+') + '&display=swap&text=' + encodeURIComponent(chars);
+            document.head.appendChild(l);
+        })();
+        var mode = 'cover', seen = [], S = [], cur = 0, start = 0, timer = null, muted = true, vErr = false, retry = 0, lastT = 0, recTok = 0, wd = null, wdLast = -1, wdStill = 0, stats = null, statsP = null, bgmWas = false;
+        var v = $('xs-v'), ph = $('xs-ph'), mid = $('xs-mid'), cap = $('xs-cap'), bars = [];
+        try { seen = JSON.parse(lsGet('xs_seen') || '[]'); } catch (e) { seen = []; }
+        function markSeen(k){if (k && seen.indexOf(k) < 0) { seen.push(k); lsSet('xs_seen', JSON.stringify(seen)); }}
+        function vslide(m){return {t: 'video', key: m[0], month: lab(m[0]), src: m[0] + '.mp4', poster: m[0] + '.jpg', text: m[1]}}
+        function seqBuild(){
+            var a = []; CFG.months.forEach(function(m){ a.push(vslide(m)); if (m[0] === CFG.fwAfter) a.push({t: 'fw', text: CFG.fwText}); });
+            a.push({t: 'stats'}, {t: 'end'}); return a;
+        }
+        function setS(arr, md){
+            S = arr; S.forEach(function(x){x.hold = (x.t !== 'video')}); mode = md;
+            var bw = $('xs-bars'); bw.innerHTML = ''; bars = [];
+            if (md === 'seq' || md === 'one') S.forEach(function(){var i = document.createElement('i'), b = document.createElement('b'); i.appendChild(b); bw.appendChild(i); bars.push(b)});
+            $('xs-menu').style.display = (md === 'seq' || md === 'one') ? '' : 'none';
+        }
+        function goMenu(){setS([{t: 'menu'}], 'menu'); show(0)}
+        function playOne(k){var m = CFG.months.filter(function(x){return x[0] === k})[0]; if (m) { setS([vslide(m)], 'one'); show(0); }}
+        function playSeq(){setS(seqBuild(), 'seq'); show(0)}
+        function toFuture(){
+            closeStory();
+            if (window.xmasOpen) { xmasOpen(); var t = document.querySelector('.xm-tab[data-t="future"]'); if (t) t.click(); }
+        }
+
+        // ---------- 入口：圣诞特别篇里的「年度回顾」页签 ----------
+        function lockState(){
+            var b = $('xm-yr-btn'), tx = $('xm-yr-tx'); if (!b) return;
+            var locked = CFG.unlock && Date.now() < new Date(CFG.unlock + 'T00:00:00+08:00').getTime();
+            b.disabled = !!locked; b.style.opacity = locked ? .5 : 1;
+            b.innerText = locked ? '🔒 ' + CFG.unlock + ' 解锁' : '▶ 开始年度回顾';
+            tx.innerText = locked ? '这份回顾还在酝酿中，到时间才能打开哦～' : '也许时间会偷走一切，但我觉得记录可以让幸福随时翻阅。';
+        }
+        lockState();
+        var tab = document.querySelector('.xm-tab[data-t="year"]'); if (tab) tab.addEventListener('click', lockState);
+
+        // ---------- 统计（来自留言系统，没登录留言或没有信就跳过）----------
+        function loadStats(){
+            statsP = (window.xcStatsFetch ? window.xcStatsFetch() : Promise.reject()).then(function(r){
+                var ms = r.msgs.filter(function(m){return !m.recalled && !m.hidden}); if (!ms.length) { stats = false; return; }
+                var o = {total: ms.length, birds: 0, turtles: 0, fed: 0, chars: 0, first: ms[0].sentAt};
+                ms.forEach(function(m){
+                    if (m.from === 'user') { if (m.animal === 'turtle') o.turtles++; else o.birds++; }
+                    o.fed += m.fed || 0; o.chars += (m.text || '').length; if (m.sentAt < o.first) o.first = m.sentAt;
+                });
+                stats = o;
+            }).catch(function(){stats = false});
+        }
+        function paintStats(){
+            var d = new Date(stats.first);
+            mid.innerHTML = '<div style="font-size:56px">💌</div><div class="xs-h">我们的飞鸽数据</div><div class="xs-p">一共寄了 <b style="font-size:26px;color:#ffd700">' + stats.total + '</b> 封信<br>🕊️ 鸽子 ' + stats.birds + ' 次 · 🐢 乌龟 ' + stats.turtles + ' 次<br>🍎 喂食 ' + stats.fed + ' 次<br>一共写下 ' + stats.chars + ' 个字<br>第一封信在 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日</div><div class="xs-hint">轻点继续 ➜</div>';
+        }
+
+        // ---------- 回忆目录（同时也是可保存的海报）----------
+        var FU_PATH = 'M577 856 569 851C596 819 622 764 623 717C721 640 828 830 577 856ZM676 554V478L602 542L552 489H518C527 515 535 541 542 568C564 569 576 578 579 591L459 620C461 633 462 648 461 665H833L814 552L824 547C860 572 911 615 940 644C960 645 970 648 978 656L881 749L826 693H458C455 710 450 729 444 749H428C430 711 400 664 376 646C350 629 333 601 346 571C360 539 408 537 430 558L440 569C425 451 397 333 361 249L375 241C395 262 414 285 432 311C445 282 455 248 456 218C477 198 500 196 517 205C482 91 419 -7 308 -79L316 -92C572 18 632 222 658 446L676 449V23C676 -41 691 -61 768 -61H833C948 -61 984 -42 984 -4C984 14 978 24 953 36L949 150H937C926 103 912 53 904 39C899 32 894 30 886 29C878 28 861 28 842 28H793C772 28 769 33 769 49V486H838V268C838 257 836 252 824 252C812 252 774 255 774 255V240C798 235 810 226 817 212C824 198 826 175 827 146C917 156 929 192 929 258V470C949 474 963 482 969 490L871 563L828 514H782L676 556ZM537 280C526 303 500 327 454 346C474 381 492 419 507 460H560C556 398 549 337 537 280ZM189 94V425H262V94ZM320 824 263 752H28L36 724H148C124 560 81 363 24 226L39 216C59 242 77 270 95 298V-50H112C159 -50 189 -27 189 -20V65H262V2H279C310 2 357 22 358 29V412C376 416 389 423 395 430L299 503L253 454H202L180 462C215 544 242 632 259 724H395C409 724 420 729 422 740C383 775 320 824 320 824Z';
+        var FU_BOX = [24, -92, 984, 856];   // 字形边界（xmin, ymin, xmax, ymax），用来自动居中放大
+        var fuP = null, fuPng = null, fuPngOK = false;
+        // 画金色大「碗」字，盖在 15 个宫格上面。想要自己的毛笔碗字：放一张透明背景的 wan.png 在网页同一个文件夹即可
+        function drawGold(){
+            var cv = $('xs-fuo'); if (!cv) return;
+            var r = cv.parentNode.getBoundingClientRect(), W = Math.round(r.width) || 306, H = Math.round(r.height) || 308, D = Math.min(2, window.devicePixelRatio || 1);
+            cv.width = W * D; cv.height = H * D;
+            var c = cv.getContext('2d'); c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H);
+            if (fuPngOK) {
+                var k = Math.min(W / fuPng.naturalWidth, H / fuPng.naturalHeight) * 1.04, w = fuPng.naturalWidth * k, h = fuPng.naturalHeight * k;
+                c.drawImage(fuPng, (W - w) / 2, (H - h) / 2, w, h); return;
+            }
+            if (typeof Path2D !== 'function') return; fuP = fuP || new Path2D(FU_PATH);
+            var bw = FU_BOX[2] - FU_BOX[0], bh = FU_BOX[3] - FU_BOX[1], s = Math.min(W / bw, H / bh);
+            c.setTransform(D * s, 0, 0, -D * s, D * ((W - bw * s) / 2 - FU_BOX[0] * s), D * ((H - bh * s) / 2 + FU_BOX[3] * s));
+            var g = c.createLinearGradient(FU_BOX[0], FU_BOX[3], FU_BOX[2], FU_BOX[1]);
+            g.addColorStop(0, '#fff6bf'); g.addColorStop(.25, '#ffd84d'); g.addColorStop(.5, '#e9a920'); g.addColorStop(.75, '#ffe27a'); g.addColorStop(1, '#b97a10');
+            c.fillStyle = c.strokeStyle = g; c.lineJoin = 'round'; c.lineWidth = 14;
+            c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 10 * D; c.shadowOffsetY = 3 * D;
+            c.fill(fuP); c.shadowColor = 'transparent'; c.stroke(fuP);
+        }
+        function paintMenu(){
+            var bg = '', lay = '';
+            CFG.months.forEach(function(m){
+                bg += '<div class="xs-pc"><div class="xs-ph2" style="background-image:url(' + esc(m[0] + '.jpg') + ')"></div></div>';
+                lay += '<div class="xs-pt2" data-k="' + m[0] + '"><i>' + shortLab(m[0]) + '</i>' + (seen.indexOf(m[0]) > -1 ? '<u>✓</u>' : '') + '</div>';
+            });
+            mid.innerHTML = '<div id="xs-poster" class="xs-ui"><div class="xs-pt"><div class="xs-ttl2">' + esc(CFG.title) + '</div><div class="xs-pr">' + esc(CFG.range) + '</div></div>' +
+                '<div class="xs-fw"><div class="xs-pg">' + bg + '</div><canvas id="xs-fuo"></canvas><div class="xs-pg xs-lay">' + lay + '</div></div>' +
+                '<div class="xs-pf">' + esc(CFG.posterLine) + '</div></div>' +
+                '<div class="xs-row"><button class="xs-ui xs-link gold" id="xs-pseq">▶ 从头连续看</button><button class="xs-ui xs-link" id="xs-psave">📸 保存海报</button></div>' +
+                '<div class="xs-row"><button class="xs-ui xs-link" id="xs-tofu" style="background:#14532d">🧧 展开未来 · 集五福</button></div><div class="xs-hint">点任意一个月，看那段回忆</div>';
+            $('xs-poster').onclick = function(e){
+                var el = e.target; while (el && el !== this && !el.getAttribute('data-k')) el = el.parentNode;
+                if (el && el !== this) playOne(el.getAttribute('data-k'));
+            };
+            $('xs-pseq').onclick = playSeq; $('xs-psave').onclick = savePoster; $('xs-tofu').onclick = toFuture;
+            if (!fuPng) { fuPng = new Image(); fuPng.onload = function(){fuPngOK = true; if ($('xs-fuo')) drawGold()}; fuPng.src = 'wan.png'; }
+            drawGold();
+        }
+        function savePoster(){
+            var b = this, box = $('xs-poster');
+            if (typeof html2canvas !== 'function') { b.innerText = '保存组件还没加载好，稍后再试'; return; }
+            b.disabled = true; b.innerText = '生成中…'; box.classList.add('xs-clean');
+            function restore(){box.classList.remove('xs-clean'); b.disabled = false; b.innerText = '📸 保存海报'}
+            html2canvas(box, {scale: 2, backgroundColor: null, useCORS: true}).then(function(c){
+                restore();
+                var o = document.createElement('div'); o.id = 'xs-pimg'; o.className = 'xs-ui';
+                o.innerHTML = '<img alt="年度回顾海报" style="width:330px;max-width:90vw;border-radius:16px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto"><div class="xs-p" style="margin:12px 0 4px">👆 长按图片，选「保存图片」</div><button class="xs-ui xs-link">返回</button>';
+                o.querySelector('img').src = c.toDataURL('image/png'); o.querySelector('button').onclick = function(){o.parentNode.removeChild(o)};
+                $('xs-st').appendChild(o);
+            }).catch(function(){restore(); b.innerText = '生成失败，再试一次'});
+        }
+
+        // ---------- 播放 ----------
+        function snd(){$('xs-snd').innerText = muted ? '🔇' : '🔊'}
+        function bgm(pause){
+            var a = $('bgm-audio'); if (!a) return;
+            if (pause) { bgmWas = !a.paused; if (bgmWas) a.pause(); } else if (bgmWas) { try { a.play(); } catch (e) {} bgmWas = false; }
+        }
+        function show(n){
+            if (n < 0) n = 0; if (n >= S.length) { if (mode === 'cover' || mode === 'one') goMenu(); else closeStory(); return; }
+            cur = n; start = Date.now(); vErr = false; loadingMsg(false); var s = S[n];
+            bars.forEach(function(b, k){b.style.width = k < n ? '100%' : '0'});
+            try { v.pause(); } catch (e) {}
+            v.style.display = ph.style.display = 'none'; mid.innerHTML = ''; cap.innerHTML = ''; $('xs-mo').innerText = s.month || '';
+            if (s.t === 'video') {
+                markSeen(s.key); retry = 0; lastT = 0; recTok++; v.style.display = 'block'; v.muted = muted; v.removeAttribute('poster'); v.src = s.src; v.loop = false;
+                playNow();
+                if (s.text) cap.innerText = s.text;
+            }
+            else if (s.t === 'cover') mid.innerHTML = '<div style="font-size:64px">🎞️</div><div class="xs-ttl">' + esc(CFG.title) + '</div><div class="xs-p" style="color:#ffd700;font-weight:bold">' + esc(CFG.range) + '</div><div class="xs-p">' + esc(CFG.sub) + '</div><div class="xs-hint">轻点屏幕开始 ➜</div>';
+            else if (s.t === 'fw') {
+                mid.innerHTML = '<div style="font-size:64px">🎆</div><div class="xs-h">' + esc(s.text) + '</div>';
+                if (window.xwOpen) xwOpen({text: s.text, autoClose: 7500, onClose: function(){if (cur === n && mode === 'seq' && $('xs').classList.contains('show')) show(n + 1)}});
+                else setTimeout(function(){if (cur === n) show(n + 1)}, 1500);
+            }
+            else if (s.t === 'stats') {
+                if (stats === false) { setTimeout(function(){if (cur === n) show(n + 1)}, 0); return; }
+                if (stats) paintStats(); else { mid.innerHTML = '<div class="xs-p">统计中…</div>'; statsP.then(function(){if (cur === n) show(n)}); }
+            }
+            else if (s.t === 'menu') { $('xs-mo').innerText = '回忆目录'; paintMenu(); }
+            else if (s.t === 'end') {
+                mid.innerHTML = '<div style="font-size:56px">🧧</div><div class="xs-h">' + esc(CFG.endTitle) + '</div><div class="xs-p" style="white-space:pre-wrap">' + esc(CFG.endText) + '</div><button class="xs-ui xs-link gold" id="xs-tofu">🧧 展开未来 · 集五福</button><div class="xs-hint">轻点屏幕其他地方退出</div>';
+                $('xs-tofu').onclick = toFuture;
+            }
+        }
+        // ---------- 视频播放：进度条和切换完全跟着真实播放走 ----------
+        function loadingMsg(on){
+            var e = $('xs-load');
+            if (!e) { e = document.createElement('div'); e.id = 'xs-load'; e.style.cssText = 'position:absolute;top:50%;left:0;right:0;text-align:center;z-index:6;pointer-events:none;font-size:14px;text-shadow:0 1px 4px #000'; e.innerText = '⏳ 加载中…'; $('xs-st').appendChild(e); }
+            e.style.display = on ? 'block' : 'none';
+        }
+        function playNow(){
+            var p = v.play();
+            if (p && p.catch) p.catch(function(err){
+                if (err && err.name === 'AbortError') return;              // 切换视频时被打断，正常
+                if (!v.muted) { v.muted = true; muted = true; snd(); var q = v.play(); if (q && q.catch) q.catch(tapToPlay); }   // 带声音不让自动播，先静音播
+                else tapToPlay();
+            });
+        }
+        function tapToPlay(){
+            mid.innerHTML = '<button class="xs-ui xs-link gold" id="xs-play">▶ 点一下播放</button>';
+            $('xs-play').onclick = function(){mid.innerHTML = ''; playNow()};
+        }
+        v.ontimeupdate = function(){
+            var s = S[cur]; if (!s || s.t !== 'video') return; lastT = v.currentTime;
+            if (bars[cur] && v.duration && isFinite(v.duration)) bars[cur].style.width = Math.min(100, v.currentTime / v.duration * 100) + '%';
+        };
+        v.onended = function(){var s = S[cur]; if (s && s.t === 'video') show(cur + 1)};
+        v.onwaiting = function(){if (S[cur] && S[cur].t === 'video') loadingMsg(true)};
+        v.onplaying = v.oncanplay = function(){loadingMsg(false)};
+        v.onerror = function(){
+            var s = S[cur]; if (!s || s.t !== 'video' || !v.getAttribute('src')) return;
+            var c = v.error ? v.error.code : 0;
+            // 微信内置浏览器有时会在视频正常播放时误报 error（此时 v.error 为空，代码是 0）：直接忽略，千万不能把视频藏起来
+            if (!c || c === 1) return;
+            if ((c === 2 || c === 3) && retry < 3) {      // 网络中断 / 解码出错：重新加载，回到刚才的位置继续
+                retry++; var tok = recTok, at = lastT; loadingMsg(true); v.src = s.src;
+                v.addEventListener('loadedmetadata', function f(){
+                    v.removeEventListener('loadedmetadata', f); if (tok !== recTok) return;
+                    try { if (at > 0) v.currentTime = at; } catch (e) {} playNow();
+                });
+                return;
+            }
+            if (!v.paused && v.readyState >= 2) return;   // 还在正常播放，不算坏
+            loadingMsg(false); v.style.display = 'none';
+            var why = {2: '网络中断，没能把视频加载完', 3: '这台手机解不了这段视频（解码失败）', 4: '找不到这个文件，或手机不支持它的格式'}[c] || '播放出错';
+            mid.innerHTML = '<div class="xs-err">⚠️ ' + why + '<br>错误代码 ' + c + ' · 文件 <b>' + esc(s.src) + '</b></div><div><button class="xs-ui xs-link gold" id="xs-retry">🔄 重试</button><button class="xs-ui xs-link" id="xs-skip">跳过 ➜</button></div>';
+            $('xs-retry').onclick = function(){show(cur)}; $('xs-skip').onclick = function(){show(cur + 1)};
+        };
+        v.onloadedmetadata = function(){
+            var tok = recTok;     // 过 2.5 秒再看：确实在放、却一帧画面都没解出来，才提示
+            setTimeout(function(){
+                if (tok !== recTok || !S[cur] || S[cur].t !== 'video' || v.paused || v.currentTime < 1) return;
+                if (v.videoWidth === 0 && frameCount() === 0) mid.innerHTML = '<div class="xs-err">⚠️ 这台设备解不了这个视频的画面（只有声音）<br>文件 <b>' + esc(S[cur].src) + '</b>，请按说明重新转成 H.264 再上传</div>';
+            }, 2500);
+        };
+        // ---------- 画面卡住自动恢复（声音在走、画面却不动）----------
+        function frameCount(){
+            try { if (v.getVideoPlaybackQuality) return v.getVideoPlaybackQuality().totalVideoFrames; } catch (e) {}
+            return typeof v.webkitDecodedFrameCount === 'number' ? v.webkitDecodedFrameCount : -1;
+        }
+        function watchdog(){
+            var s = S[cur];
+            if (!s || s.t !== 'video' || v.paused || v.ended || v.seeking || v.readyState < 3) { wdStill = 0; wdLast = -1; return; }
+            var n = frameCount(); if (n < 0) return;
+            if (wdLast >= 0 && n === wdLast && v.currentTime > 0.5) { if (++wdStill >= 2) { wdStill = 0; wdLast = -1; stallRecover(); return; } } else wdStill = 0;
+            wdLast = n;
+        }
+        function stallRecover(){
+            var s = S[cur]; if (!s) return;
+            if (retry < 3) {      // 重新加载，回到当前位置继续（相当于让手机重新分配一次解码器）
+                retry++; var tok = recTok, at = v.currentTime; loadingMsg(true); v.src = s.src;
+                v.addEventListener('loadedmetadata', function f(){
+                    v.removeEventListener('loadedmetadata', f); if (tok !== recTok) return;
+                    try { if (at > 0) v.currentTime = at; } catch (e) {} playNow();
+                });
+                return;
+            }
+            loadingMsg(false); try { v.pause(); } catch (e) {}
+            mid.innerHTML = '<div class="xs-err">⚠️ 画面卡住了（只有声音）<br>文件 <b>' + esc(s.src) + '</b></div><div><button class="xs-ui xs-link gold" id="xs-retry">🔄 重试</button><button class="xs-ui xs-link" id="xs-skip">跳过 ➜</button></div>';
+            $('xs-retry').onclick = function(){show(cur)}; $('xs-skip').onclick = function(){show(cur + 1)};
+        }
+        // 平时一直挂在页面里的炸弹视频/福字视频会占着手机的视频解码器；播放回忆时先放掉，结束后再恢复
+        function freeVideos(){
+            ['bomb-video', 'fu-video'].forEach(function(id){
+                var x = $(id); if (!x || x.getAttribute('data-freed') === '1') return;
+                var ss = x.querySelectorAll('source'); if (!ss.length) return;
+                x.setAttribute('data-srcs', Array.prototype.map.call(ss, function(s){return s.getAttribute('src')}).join('|'));
+                try { x.pause(); } catch (e) {}
+                Array.prototype.slice.call(ss).forEach(function(s){x.removeChild(s)}); x.setAttribute('data-freed', '1'); try { x.load(); } catch (e) {}
+            });
+        }
+        function restoreVideos(){
+            ['bomb-video', 'fu-video'].forEach(function(id){
+                var x = $(id); if (!x || x.getAttribute('data-freed') !== '1') return;
+                x.getAttribute('data-srcs').split('|').forEach(function(u){var s = document.createElement('source'); s.src = u; s.type = 'video/mp4'; x.appendChild(s)});
+                x.setAttribute('data-freed', ''); try { x.load(); } catch (e) {}
+            });
+        }
+        window.xvFree = freeVideos; window.xvRestore = restoreVideos;
+        function tick(){
+            var s = S[cur]; if (!s) return;
+            if (s.hold) { if (bars[cur]) bars[cur].style.width = '100%'; return; }
+            if (s.t === 'video') return;                  // 视频不用计时器，完全看 timeupdate / ended
+            var pct = (Date.now() - start) / 6000;
+            if (bars[cur]) bars[cur].style.width = Math.min(100, pct * 100) + '%';
+            if (pct >= 1) show(cur + 1);
+        }
+        function closeStory(){
+            clearInterval(timer); try { v.pause(); } catch (e) {} v.removeAttribute('src'); try { v.load(); } catch (e) {}
+            $('xs').classList.remove('show'); clearInterval(wd); document.body.classList.remove('xs-lock'); if (window.xmasFx) xmasFx(true); restoreVideos(); bgm(false);
+        }
+        window.xsOpen = function(){
+            if (window.xmasClose) window.xmasClose();
+            bgm(true); freeVideos(); if (window.xmasFx) xmasFx(false); document.body.classList.add('xs-lock'); stats = null; loadStats(); setS([{t: 'cover'}], 'cover');
+            snd(); $('xs').classList.add('show'); show(0);
+            clearInterval(timer); timer = setInterval(tick, 100); clearInterval(wd); wdLast = -1; wdStill = 0; wd = setInterval(watchdog, 1000);
+        };
+        $('xs-menu').onclick = goMenu;
+        $('xs-x').onclick = closeStory;
+        $('xs-snd').onclick = function(){muted = !muted; v.muted = muted; snd(); if (!muted && v.paused && S[cur] && S[cur].t === 'video') { var p = v.play(); if (p && p.catch) p.catch(function(){}); }};
+        $('xs-st').addEventListener('click', function(e){
+            if (mode === 'menu' || (e.target.closest && e.target.closest('.xs-ui'))) return;
+            var r = this.getBoundingClientRect(); show(e.clientX - r.left < r.width * .35 ? cur - 1 : cur + 1);
+        });
     })();
     </script>
 
