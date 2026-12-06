@@ -5890,6 +5890,7 @@
                 <button class="xm-tab" data-t="photo">🎄 照片挂饰</button>
                 <button class="xm-tab" data-t="year">🎞️ 时光机⏳</button>
                 <button class="xm-tab" data-t="future">🧧 展开未来</button>
+                <button class="xm-tab" data-t="wx">🌤️ 天气</button>
             </div>
             <div class="xm-pane on" id="xm-p-call">
                 <div style="font-size:60px">🎅📱</div>
@@ -5915,6 +5916,14 @@
                 <button class="xm-btn" onclick="xwOpen({})">🎆 放烟花</button>
                 <button class="xm-btn" onclick="xwOpen({countdown:true})">⏳ 跨年倒数</button>
                 <button class="xm-btn" id="fu-final">🔒 集齐五福解锁终极烟花</button>
+            </div>
+            <div class="xm-pane" id="xm-p-wx">
+                <div style="font-size:50px" id="wx-ico">🌤️</div>
+                <p class="xm-p" id="wx-tx">选一下你所在的城市，天气就会变成网站里的天气 ☔</p>
+                <select id="wx-city"></select>
+                <div class="xm-p" id="wx-info" style="min-height:22px;font-weight:bold;color:#c1121f"></div>
+                <label class="xm-p" style="display:block;margin-top:6px"><input type="checkbox" id="wx-fxbox" checked> 开启天气特效（下雨飘雨、下雪飘雪）</label>
+                <div style="font-size:11px;opacity:.6;margin-top:6px">只会用到你选的城市中心的坐标 · 天气数据：Open-Meteo.com</div>
             </div>
             <div style="margin-top:10px"><button class="xm-btn" id="xm-snowbtn" onclick="xmasToggleSnow()">❄️ 关闭下雪</button></div>
         </div>
@@ -6983,6 +6992,378 @@
             if (mode === 'menu' || (e.target.closest && e.target.closest('.xs-ui'))) return;
             var r = this.getBoundingClientRect(); show(e.clientX - r.left < r.width * .35 ? cur - 1 : cur + 1);
         });
+    })();
+    </script>
+
+    <!-- ===== 🌙 现实联动：熬夜罚单 + 电量提醒 ===== -->
+    <style>
+        #night-bg{position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;display:none;background:radial-gradient(ellipse at 20% 0%,#1d2f6b 0%,#0b1233 55%,#03050d 100%)}
+        #night-bg:before,#night-bg:after{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background-image:radial-gradient(1.5px 1.5px at 18px 24px,#fff 50%,transparent 51%),radial-gradient(1px 1px at 70px 90px,#cfe3ff 50%,transparent 51%),radial-gradient(2px 2px at 130px 40px,#fff6c9 50%,transparent 51%),radial-gradient(1px 1px at 160px 150px,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 40px 160px,#d6e6ff 50%,transparent 51%);background-size:190px 190px;animation:ntTw 3.5s ease-in-out infinite alternate}
+        #night-bg:after{background-size:260px 260px;background-position:70px 40px;animation-duration:5s;animation-delay:1.2s;opacity:.8}
+        #night-bg i{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:16px;font-size:40px;font-style:normal;filter:drop-shadow(0 0 12px rgba(255,240,180,.8))}
+        @keyframes ntTw{from{opacity:.35}to{opacity:1}}
+        #night-ticket{position:fixed;top:0;right:0;bottom:0;left:0;z-index:21000;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:radial-gradient(ellipse at 20% 0%,#1d2f6b 0%,#0b1233 55%,#03050d 100%);transition:opacity .45s}
+        #night-ticket.out{opacity:0;pointer-events:none}
+        #night-ticket:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background-image:radial-gradient(1.5px 1.5px at 18px 24px,#fff 50%,transparent 51%),radial-gradient(1px 1px at 70px 90px,#cfe3ff 50%,transparent 51%),radial-gradient(2px 2px at 130px 40px,#fff6c9 50%,transparent 51%);background-size:190px 190px;animation:ntTw 3.5s ease-in-out infinite alternate}
+        .nt-paper{position:relative;width:100%;max-width:340px;background:#fff7e6;color:#5a2a1a;border:3px solid #c1121f;border-radius:6px;padding:18px 16px 16px;box-shadow:0 10px 40px rgba(0,0,0,.6);transform:rotate(-1.5deg);text-align:left}
+        .nt-paper:before{content:"";position:absolute;top:5px;right:5px;bottom:5px;left:5px;border:1px dashed #c1121f;border-radius:3px;pointer-events:none}
+        .nt-t{font-size:24px;font-weight:bold;color:#c1121f;text-align:center;letter-spacing:2px}
+        .nt-no{font-size:11px;text-align:center;opacity:.7;margin:2px 0 10px}
+        .nt-row{font-size:15px;line-height:1.9;border-bottom:1px dotted #c9a98a}
+        .nt-row b{color:#c1121f}
+        .nt-note{margin-top:10px;padding:8px 10px;background:#fff1c9;border:1px dashed #c9a14a;border-radius:4px;font-size:13px;line-height:1.7;color:#7a5a1a;transform:rotate(.6deg)}
+        .nt-j{min-height:24px;margin:12px 0 4px;font-size:14px;color:#7a4a2a;text-align:center}
+        #nt-btn{display:block;width:100%;padding:13px 6px;border:none;border-radius:26px;background:linear-gradient(180deg,#e63946,#a4161a);color:#fff;font-size:17px;font-weight:bold;font-family:inherit;cursor:pointer;box-shadow:0 4px 0 #6b0d12}
+        #nt-btn:active{transform:translateY(2px);box-shadow:0 2px 0 #6b0d12}
+        .nt-hint{font-size:11px;text-align:center;opacity:.6;margin-top:8px}
+        .nt-stamp{position:absolute;right:14px;bottom:70px;font-size:26px;font-weight:bold;color:#c1121f;border:4px solid #c1121f;border-radius:8px;padding:2px 12px;transform:rotate(-14deg) scale(0);opacity:0;pointer-events:none;background:rgba(255,247,230,.6)}
+        .nt-stamp.on{animation:ntStamp .45s cubic-bezier(.3,1.6,.5,1) forwards}
+        @keyframes ntStamp{to{transform:rotate(-14deg) scale(1);opacity:.92}}
+        #bat-bar{position:fixed;top:0;left:0;right:0;height:calc(30px + env(safe-area-inset-top,0px));z-index:21500;overflow:hidden;display:none;background:linear-gradient(90deg,#b3261e,#e53935);color:#fff;font-weight:bold;font-size:14px;line-height:30px;padding-top:env(safe-area-inset-top,0px);box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
+        #bat-bar span{position:absolute;left:0;top:env(safe-area-inset-top,0px);white-space:nowrap;animation:ntMarq 13s linear forwards}
+        @keyframes ntMarq{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+    </style>
+
+    <div id="night-bg"><i>🌙</i></div>
+    <div id="bat-bar"></div>
+
+    <script>
+    (function () {
+        // ============ 👇 在这里改名字、时间段、电量线 ============
+        var CFG = {
+            name: '富贵碗',     // 罚单和电量提示里用的名字
+            from: 7, to: 12,    // 睡觉提醒时段：早上 7:00 – 中午 12:00（用手机本地时间；写 7.5 就是 7:30）
+            noteEvery: 30,      // 宣誓之后，每隔多少分钟弹一张劝睡小字条
+            pledge: 3,          // 要点几下才能放行
+            batLow: 25          // 电量低于多少 % 提醒
+        };
+        // ==========================================================
+        function $(id){return document.getElementById(id)}
+        function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+        function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+        function pad(n){return ('0' + n).slice(-2)}
+        function dateKey(d){return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())}
+        var q = new URLSearchParams(location.search);   // 测试：?night=1 强制夜间；?battery=20 模拟 20% 电量（?battery=20c 表示在充电）
+        function isNight(){if (q.get('night') === '1') return true; var d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= CFG.from && h < CFG.to}
+        var nightOn = false, ticketUp = false;
+
+        // ---------- 财神头像戴睡帽 ----------
+        function face(){return $('caishen-face')}
+        function baseAvatar(){try { return typeof currentAvatarEmoji === 'string' ? currentAvatarEmoji : '🧙‍♂️'; } catch (e) { return '🧙‍♂️'; }}
+        if (typeof window.setAvatar === 'function') {   // 夜里她换头像时，也继续戴着睡帽
+            var _sa = window.setAvatar;
+            window.setAvatar = function(emoji){_sa.apply(this, arguments); if (nightOn && face()) face().innerText = '😴' + emoji};
+        }
+
+        // ---------- 熬夜罚单 ----------
+        function whenIntroDone(cb){   // 等开场视频结束/跳过之后再弹罚单
+            if (!$('intro-overlay')) { cb(); return; }
+            var t = setInterval(function(){if (!$('intro-overlay')) { clearInterval(t); cb(); }}, 500);
+        }
+        var JUDGE = ['', '法官：这个保证……我不太信 🤨', '法官：再来一次，认真点 ⚖️'];
+        function showTicket(){
+            if (ticketUp || !nightOn) return; ticketUp = true;
+            var d = new Date(), n = 0, need = CFG.pledge;
+            var o = document.createElement('div'); o.id = 'night-ticket';
+            o.innerHTML = '<div class="nt-paper"><div class="nt-t">🚨 熬夜罚单 🚨</div><div class="nt-no">№ ' + dateKey(d).replace(/-/g, '') + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '</div>' +
+                '<div class="nt-row">违规人：<b>' + CFG.name + '</b> 😴</div>' +
+                '<div class="nt-row">违规时间：<b>' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '</b></div>' +
+                '<div class="nt-row">违规事项：<b>下夜班还不睡觉，偷偷玩手机</b></div>' +
+                '<div class="nt-row">处罚：<b>立刻去睡觉</b>（可争取缓刑）</div>' +
+                '<div class="nt-note">🗒️ 小字条：夜班辛苦啦，先睡一觉，醒来再玩。游戏不会跑的 💤</div>' +
+                '<div class="nt-j" id="nt-j">请点下面的按钮 ' + need + ' 次，郑重宣誓：</div>' +
+                '<button id="nt-btn"></button><div class="nt-hint">（点满 ' + need + ' 次，才放你进去玩）</div><div class="nt-stamp" id="nt-stamp">已宣誓</div></div>';
+            document.body.appendChild(o);
+            var btn = $('nt-btn');
+            function label(){btn.innerText = '我保证等下就去睡觉（' + n + '/' + need + '）'}
+            label();
+            btn.onclick = function(){
+                if (n >= need) return; n++; label();
+                if (n < need) { $('nt-j').innerText = JUDGE[Math.min(n, JUDGE.length - 1)] || ''; return; }
+                btn.disabled = true; btn.style.opacity = .6; $('nt-j').innerText = '法官：…好吧，那就信你这一次 🌙'; $('nt-stamp').className = 'nt-stamp on';
+                lsSet('night_pass', dateKey(new Date())); lsSet('night_note_ts', String(Date.now()));
+                try { confetti({particleCount: 40, spread: 60, origin: {y: .6}}); } catch (e) {}
+                setTimeout(function(){o.className = 'out'; setTimeout(function(){if (o.parentNode) o.parentNode.removeChild(o); ticketUp = false}, 500)}, 1500);
+            };
+        }
+        // ---------- 劝睡小字条：宣誓之后，只要她还在网站上，每隔一阵子飘出一张 ----------
+        var NOTES = ['🗒️ 小字条：夜班辛苦啦，先睡一觉，游戏不会跑的 💤', '🗒️ 小字条：太阳都出来了，你的被窝在想你 🛏️', '🗒️ 小字条：睡够了才有力气上班，去睡吧 🌙',
+            '🗒️ 小字条：再玩下去，黑眼圈要来敲门了 🐼', '🗒️ 小字条：醒来再玩，碗还热着 🥣', '🗒️ 小字条：眼睛闭上，手机放下，晚安（虽然是早上）😴'];
+        var lastNote = -1;
+        function noteDue(){return nightOn && !ticketUp && !$('intro-overlay') && Date.now() - (+lsGet('night_note_ts') || 0) >= CFG.noteEvery * 60000}
+        function sayNote(){
+            lsSet('night_note_ts', String(Date.now())); var i; do { i = Math.floor(Math.random() * NOTES.length); } while (i === lastNote && NOTES.length > 1);
+            lastNote = i; if (window.cxSay) window.cxSay(NOTES[i], 9000);
+        }
+        // ---------- 跟随系统深色模式：手机切到深色，网站也换成夜空背景（只换背景，不戴睡帽、不罚单）----------
+        var darkOn = false, mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        function updateSky(){$('night-bg').style.display = (nightOn || darkOn) ? 'block' : 'none'; document.body.classList.toggle('dark', darkOn)}
+        function readDark(){darkOn = q.get('dark') === '1' || !!(mqDark && mqDark.matches); updateSky()}
+        if (mqDark) { if (mqDark.addEventListener) mqDark.addEventListener('change', readDark); else if (mqDark.addListener) mqDark.addListener(readDark); }
+        function applyNight(on){
+            if (on === nightOn) return; nightOn = on;
+            updateSky(); document.body.classList.toggle('night', on);
+            if (face()) face().innerText = on ? '😴' + baseAvatar() : baseAvatar();
+            // 今晚还没宣誓过（或正在测试）才弹罚单：同一天晚上只罚一次，刷新页面不会反复弹
+            if (on && (q.get('night') === '1' || lsGet('night_pass') !== dateKey(new Date()))) whenIntroDone(showTicket);
+        }
+        applyNight(isNight()); readDark();
+        if (q.get('note') === '1') whenIntroDone(function(){setTimeout(sayNote, 800)});   // 测试：?note=1 马上弹一张小字条
+        setInterval(function(){applyNight(isNight()); if (noteDue()) sayNote()}, 30000);   // 页面开着时跨过 2:00 / 8:00 也会自动切换
+
+        // ---------- 电量提醒（只有安卓 Chrome / 微信安卓支持；iPhone 的浏览器和微信读不到电量）----------
+        function batMsg(pct, charging){
+            return charging ? '🔌 ' + CFG.name + '在充电呢，别偷偷边充边玩哦（电量 ' + pct + '%）'
+                            : '⚠️ 警告：' + CFG.name + '的手机快没电了，快去充电，别偷偷边充边玩哦（电量 ' + pct + '%）';
+        }
+        function showBat(pct, charging, force){
+            if (!force && Date.now() - (+lsGet('bat_ts') || 0) < 30 * 60 * 1000) return;   // 30 分钟内只提醒一次
+            lsSet('bat_ts', String(Date.now()));
+            var bar = $('bat-bar'); bar.innerHTML = '<span></span>'; var sp = bar.firstChild; sp.textContent = batMsg(pct, charging); bar.style.display = 'block';
+            sp.addEventListener('animationend', function(){bar.style.display = 'none'});
+        }
+        var bq = q.get('battery');
+        if (bq !== null) showBat(parseInt(bq, 10) || 20, /c$/i.test(bq), true);
+        else if (navigator.getBattery) {
+            navigator.getBattery().then(function(b){
+                function chk(){var pct = Math.round(b.level * 100); if (pct < CFG.batLow) showBat(pct, b.charging, false)}
+                chk(); b.addEventListener('levelchange', chk); b.addEventListener('chargingchange', chk);
+            }).catch(function(){});
+        }
+    })();
+    </script>
+
+    <!-- ===== 🧭 现实联动 2：饭点 / 节日 / 久别重逢 / 断网 / 横屏 / 天气 ===== -->
+    <style>
+        #cx-toasts{position:fixed;top:calc(40px + env(safe-area-inset-top,0px));left:0;right:0;z-index:9700;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+        .cx-t{max-width:88vw;padding:9px 14px;border-radius:16px;background:rgba(20,10,30,.9);border:1.5px solid #ffd700;color:#fff;font-size:14px;line-height:1.6;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.45);animation:cxIn .35s ease}
+        .cx-t.out{opacity:0;transition:opacity .4s}
+        @keyframes cxIn{from{transform:translateY(-12px);opacity:0}to{transform:none;opacity:1}}
+        #cx-off{position:fixed;top:0;left:0;right:0;z-index:21400;display:none;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;background:#3a3a4a;color:#fff;font-size:13px;text-align:center}
+        #meal-card{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:9600;max-width:420px;margin:0 auto;padding:14px 14px 12px;border-radius:18px;background:linear-gradient(180deg,#fff7e6,#ffe8c8);border:3px solid #c1121f;color:#5a2a1a;box-shadow:0 8px 28px rgba(0,0,0,.5);display:none;text-align:center;animation:cxUp .4s ease}
+        @keyframes cxUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+        #meal-card .mc-h{font-weight:bold;font-size:15px;color:#c1121f;padding:0 18px}
+        #meal-card .mc-f{font-size:38px;margin:6px 0 0}
+        #meal-card .mc-n{font-size:18px;font-weight:bold}
+        #meal-card .mc-d{font-size:13px;opacity:.85;line-height:1.6;margin-top:2px}
+        #meal-card .mc-row{display:flex;gap:8px;margin-top:10px}
+        #meal-card .mc-row button{flex:1;padding:10px 6px;border:none;border-radius:18px;font-size:14px;font-weight:bold;font-family:inherit;cursor:pointer}
+        #meal-card .mc-a{background:#ffd700;color:#3a1150}
+        #meal-card .mc-b{background:#14532d;color:#fff}
+        #meal-x{position:absolute;top:4px;right:8px;border:none;background:none;font-size:18px;color:#7f1d1d;cursor:pointer;padding:6px 8px}
+        .cx-lan{position:fixed;top:calc(46px + env(safe-area-inset-top,0px));z-index:9300;font-size:34px;pointer-events:none;transform-origin:50% 0;animation:cxSwing 3s ease-in-out infinite alternate;filter:drop-shadow(0 2px 6px rgba(0,0,0,.4))}
+        .cx-lan.l{left:8px}.cx-lan.r{right:8px;animation-delay:.8s}
+        @keyframes cxSwing{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+        #wx-fx{position:fixed;top:0;left:0;width:100%;height:100%;z-index:8999;pointer-events:none}
+        #wx-fog{position:fixed;top:0;right:0;bottom:0;left:0;z-index:8998;pointer-events:none;display:none;background:linear-gradient(rgba(225,232,240,.22),rgba(225,232,240,.06))}
+        #wx-city{width:100%;box-sizing:border-box;font-size:16px;padding:9px;border:2px solid #c1121f;border-radius:12px;background:#fff;color:#3b1a1a;margin:6px 0;font-family:inherit}
+    </style>
+
+    <div id="cx-toasts"></div>
+    <div id="cx-off"></div>
+    <div id="meal-card"><button id="meal-x">✕</button><div class="mc-h"></div><div class="mc-f"></div><div class="mc-n"></div><div class="mc-d"></div><div class="mc-row"><button class="mc-a" id="mc-re">🎲 换一个</button><button class="mc-b" id="mc-ok">去吃饭啦</button></div></div>
+    <canvas id="wx-fx"></canvas>
+    <div id="wx-fog"></div>
+
+    <script>
+    (function () {
+        // ============ 👇 在这里改名字、饭点时间（小时，可以带小数，5.5 = 5:30；晚餐可以跨过午夜）============
+        var NAME = '富贵碗';
+        var WIN = {bk: [5, 7], lunch: [15, 17], dinner: [20, 4]};   // 早餐 5:00–7:00；午餐 15:00–17:00；晚餐 20:00–次日 4:00（她上夜班）
+        // ===========================================================================================
+        function $(id){return document.getElementById(id)}
+        function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+        function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+        var q = new URLSearchParams(location.search);   // 测试参数：?meal=bk|lunch|dinner  ?fest=春节  ?weather=rain（模拟天气：rain/snow/fog/storm）
+        function pad(n){return ('0' + n).slice(-2)}
+        function dateKey(d){return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())}
+        function cnKey(ms){var t = new Date(ms + 8 * 3600e3); return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate())}
+        function inWin(h, a, b){return a <= b ? (h >= a && h < b) : (h >= a || h < b)}
+        function slotAt(d){var h = d.getHours() + d.getMinutes() / 60; for (var k in WIN) if (inWin(h, WIN[k][0], WIN[k][1])) return k; return null}
+        function slotKey(d, slot){var x = new Date(d.getTime()); if (slot === 'dinner' && d.getHours() < WIN.dinner[1]) x.setDate(x.getDate() - 1); return dateKey(x) + '-' + slot}
+        function dongzhi(y){return Math.floor((y % 100) * 0.2422 + 21.94) - Math.floor((y % 100) / 4)}
+        function gapText(ms){
+            var m = Math.floor(ms / 60000), h = Math.floor(m / 60), dd = Math.floor(h / 24);
+            if (dd >= 1) return '🕊️ 鸽子等了你 ' + dd + ' 天啦，欢迎回来～';
+            if (h >= 3) return '欢迎回来～你已经 ' + h + ' 个小时没来啦 🕊️';
+            return '';
+        }
+        function backText(ms){
+            var m = Math.floor(ms / 60000);
+            return m >= 60 ? '欢迎回来～你刚才离开了 ' + Math.floor(m / 60) + ' 小时' : '欢迎回来～你刚才离开了 ' + m + ' 分钟';
+        }
+
+        // ---------- 提示条 ----------
+        function say(text, ms){
+            var t = document.createElement('div'); t.className = 'cx-t'; t.textContent = text; $('cx-toasts').appendChild(t);
+            setTimeout(function(){t.className = 'cx-t out'; setTimeout(function(){if (t.parentNode) t.parentNode.removeChild(t)}, 450)}, ms || 6000);
+        }
+        window.cxSay = say;
+        function overlayBusy(){
+            return !!(($('xs') && $('xs').classList.contains('show')) || ($('xcall') && $('xcall').classList.contains('show')) || ($('fw') && $('fw').classList.contains('show')) || $('night-ticket') || $('intro-overlay'));
+        }
+        function whenQuiet(cb){   // 等开场视频、熬夜罚单都过去了再弹
+            if (!$('intro-overlay') && !$('night-ticket')) { cb(); return; }
+            var n = 0, t = setInterval(function(){ if ((!$('intro-overlay') && !$('night-ticket')) || ++n > 1200) { clearInterval(t); cb(); } }, 500);
+        }
+
+        // ---------- 1. 饭点提醒（广东口味，按夜班作息）----------
+        var MEALS = {
+            bk: {head: '🌅 下班辛苦啦，先吃点热乎的再睡', foods: [
+                ['🥣', '艇仔粥', '一碗下去暖到胃，夜班的疲惫先放一放'], ['🥟', '虾饺 + 烧卖', '早茶标配，一笼不够就两笼'], ['🍜', '肠粉（加蛋加肉）', '滑溜溜，吃完才睡得香'],
+                ['🍚', '皮蛋瘦肉粥', '清淡养胃，熬夜后最合适'], ['🥠', '叉烧包 + 豉汁凤爪', '广式早茶的快乐组合'], ['🍞', '菠萝油 + 热奶茶', '茶餐厅的灵魂搭档（奶茶别喝太多，不然睡不着）'],
+                ['🍲', '云吞面', '汤底鲜，面爽口'], ['🍙', '糯米鸡', '扎实管饱，睡前不会饿']]},
+            lunch: {head: '🍚 睡醒啦？先吃饱再去上班', foods: [
+                ['🍚', '煲仔饭（腊味 / 排骨）', '锅巴才是灵魂，记得刮干净'], ['🍗', '烧鹅饭 / 白切鸡饭', '斩料饭，酱汁多淋一点'], ['🍜', '干炒牛河', '镬气十足，上班前补满能量'],
+                ['🥘', '啫啫煲', '“啫”的一声，热气腾腾'], ['🍲', '老火靓汤 + 白饭', '广东人的“汤是命”'], ['🍖', '烧腊双拼饭', '叉烧烧肉各来一半'],
+                ['🍤', '虾仁滑蛋饭', '嫩滑好吃，吃得舒服'], ['🥩', '潮汕牛肉丸汤粉', 'Q 弹，汤清不腻']]},
+            dinner: {head: '🌙 夜班加油！先吃饱再开工', foods: [
+                ['🥣', '砂锅粥（海鲜 / 及第）', '夜班暖胃首选'], ['🍜', '云吞面', '清清爽爽，不会吃太撑犯困'], ['🍮', '双皮奶 / 杨枝甘露', '糖水续命，甜一点心情好'],
+                ['🍢', '卤水拼盘（鹅掌翼 / 豆腐）', '宵夜小食，配杯凉茶刚好'], ['🍲', '生滚粥（鱼片 / 猪肝）', '鲜得很，半夜吃也不腻'], ['🥟', '肠粉夜宵', '走起，一份刚好'],
+                ['🍵', '凉茶 + 小点心', '夜班别上火，喝点凉茶'], ['🍚', '咸鱼鸡粒炒饭', '香，管饱，半夜的快乐']]}
+        };
+        function showMeal(slot, force){
+            var d = new Date(), key = slotKey(d, slot);
+            if (!force && lsGet('meal_done') === key) return;
+            lsSet('meal_done', key);
+            var M = MEALS[slot], c = $('meal-card'), idx = -1;
+            function paint(){
+                var i; do { i = Math.floor(Math.random() * M.foods.length); } while (i === idx && M.foods.length > 1);
+                idx = i; var f = M.foods[i]; c.querySelector('.mc-f').textContent = f[0]; c.querySelector('.mc-n').textContent = f[1]; c.querySelector('.mc-d').textContent = f[2];
+            }
+            c.querySelector('.mc-h').textContent = M.head; paint(); c.style.display = 'block';
+            $('mc-re').onclick = paint;
+            $('mc-ok').onclick = function(){c.style.display = 'none'; say('乖，吃饱了才有力气 🥣')};
+            $('meal-x').onclick = function(){c.style.display = 'none'};
+        }
+        function checkMeal(){var s = slotAt(new Date()); if (s && !overlayBusy()) showMeal(s, false)}
+        var mq0 = q.get('meal');
+        if (mq0 && MEALS[mq0]) whenQuiet(function(){showMeal(mq0, true)}); else whenQuiet(checkMeal);
+        setInterval(checkMeal, 60000);   // 页面开着时，到了饭点也会弹
+
+        // ---------- 2. 节日（用核对过的日期表，不靠手机自己算农历：它在 2027 年春节会差一天）----------
+        var FEST = {
+            '除夕': ['🎆', '除夕快乐！年夜饭吃好，白切鸡、烧鹅、发菜蚝豉都安排上 🎆'],
+            '春节': ['🧧', '新年快乐！广东人讲究“利是”，今天的福气也一并送上 🧧'],
+            '元宵节': ['🏮', '元宵快乐～汤圆吃了吗？今晚月亮很圆 🏮'],
+            '端午节': ['🎋', '端午安康！碱水粽、咸肉粽，今天吃哪种？🎋'],
+            '七夕': ['🌌', '七夕快乐，今晚的星星会很亮 ✨'],
+            '中秋节': ['🥮', '中秋快乐！蛋黄莲蓉还是五仁？🥮'],
+            '冬至': ['🥟', '冬至大过年！广东人今天要吃汤圆、腊味饭，别亏待自己 🥟'],
+            '元旦': ['🎊', '新年第一天，福气满满，今年也要吃好睡好 🎊']
+        };
+        var FEST_DATES = {   // 2026–2027；要延长到更多年份，往这里补日期即可
+            '2026-02-16': '除夕', '2026-02-17': '春节', '2026-03-03': '元宵节', '2026-06-19': '端午节', '2026-08-19': '七夕', '2026-09-25': '中秋节', '2026-12-22': '冬至',
+            '2027-01-01': '元旦', '2027-02-05': '除夕', '2027-02-06': '春节', '2027-02-20': '元宵节', '2027-06-09': '端午节', '2027-08-08': '七夕', '2027-09-15': '中秋节', '2027-12-22': '冬至'
+        };
+        function todayFest(){
+            var key = cnKey(Date.now()), name = FEST_DATES[key];
+            if (!name) { var y = +key.slice(0, 4); if (key === y + '-12-' + dongzhi(y)) name = '冬至'; }
+            return name ? {name: name, key: key} : null;
+        }
+        function festival(){
+            var f = todayFest(), fq = q.get('fest'); if (fq && FEST[fq]) f = {name: fq, key: 'test-' + Date.now()};
+            if (!f) return;
+            var info = FEST[f.name], l = document.createElement('div'), r = document.createElement('div');
+            l.className = 'cx-lan l'; r.className = 'cx-lan r'; l.textContent = r.textContent = info[0]; document.body.appendChild(l); document.body.appendChild(r);   // 当天页面两角挂上装饰
+            if (lsGet('fest_done') === f.key) return; lsSet('fest_done', f.key);                                                                                    // 当天只放一次烟花
+            whenQuiet(function(){
+                say(info[1], 9000);
+                setTimeout(function(){if (window.xwOpen && !overlayBusy()) xwOpen({text: f.name + '快乐', autoClose: 7000})}, 1200);
+            });
+        }
+        festival();
+
+        // ---------- 3. 久别重逢 + 回到页面 ----------
+        var last = +lsGet('last_seen') || 0, hiddenAt = 0;
+        function markSeen(){lsSet('last_seen', String(Date.now()))}
+        if (last) { var g = gapText(Date.now() - last); if (g) whenQuiet(function(){say(g, 7000)}); }
+        markSeen(); setInterval(markSeen, 60000);
+        document.addEventListener('visibilitychange', function(){
+            if (document.hidden) { hiddenAt = Date.now(); markSeen(); }
+            else if (hiddenAt && Date.now() - hiddenAt >= 3 * 60000) { say(backText(Date.now() - hiddenAt), 5000); hiddenAt = 0; }
+        });
+
+        // ---------- 4. 断网：鸽子迷路了 ----------
+        function offUI(on){var b = $('cx-off'); b.style.display = on ? 'block' : 'none'; if (on) b.textContent = '📵 鸽子迷路了……网络断了（连上网它就会飞回来）'}
+        window.addEventListener('offline', function(){offUI(true)});
+        window.addEventListener('online', function(){offUI(false); say('🕊️ 鸽子飞回来啦！网络恢复了', 4000)});
+        if (navigator.onLine === false) offUI(true);
+
+        // ---------- 5. 横屏彩蛋（只在手机/平板上，电脑不触发）----------
+        var mqL = window.matchMedia('(orientation: landscape)'), mqC = window.matchMedia('(pointer: coarse)'), landDone = false;
+        function chkLand(){
+            if (landDone || !(mqL.matches && mqC.matches && Math.min(innerWidth, innerHeight) < 600) || overlayBusy()) return;
+            landDone = true; say('📱 横过来啦～宽屏烟花送你', 4000);
+            if (window.xwOpen) xwOpen({text: '横屏快乐', autoClose: 6500});
+        }
+        if (mqL.addEventListener) mqL.addEventListener('change', chkLand); else if (mqL.addListener) mqL.addListener(chkLand);
+
+        // ---------- 7. 天气联动（她选一次城市；只发城市中心的坐标，不读她的定位）----------
+        var CITIES = {'广州': [23.13, 113.26], '深圳': [22.54, 114.06], '东莞': [23.02, 113.75], '佛山': [23.02, 113.12], '珠海': [22.27, 113.58], '中山': [22.52, 113.39], '惠州': [23.11, 114.42],
+            '江门': [22.58, 113.08], '汕头': [23.35, 116.68], '揭阳': [23.55, 116.37], '潮州': [23.66, 116.62], '湛江': [21.27, 110.36], '茂名': [21.66, 110.92], '肇庆': [23.05, 112.47],
+            '清远': [23.68, 113.06], '韶关': [24.81, 113.60], '河源': [23.74, 114.70], '梅州': [24.29, 116.12], '阳江': [21.86, 111.98], '云浮': [22.92, 112.04], '汕尾': [22.79, 115.37]};
+        function wxInfo(c){
+            if (c === 0) return ['☀️', '晴', 'none']; if (c <= 2) return ['🌤️', '多云间晴', 'none']; if (c === 3) return ['☁️', '阴', 'none'];
+            if (c === 45 || c === 48) return ['🌫️', '有雾', 'fog']; if (c >= 51 && c <= 57) return ['🌦️', '毛毛雨', 'rain']; if (c >= 61 && c <= 67) return ['🌧️', '下雨', 'rain'];
+            if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ['❄️', '下雪', 'snow']; if (c >= 80 && c <= 82) return ['🌧️', '阵雨', 'rain']; if (c >= 95) return ['⛈️', '雷雨', 'storm'];
+            return ['🌡️', '—', 'none'];
+        }
+        var fxOn = lsGet('wx_fx') !== '0', kind = 'none', items = [], wraf = null, flash = 0, wc = $('wx-fx'), wcx = wc.getContext('2d');
+        function wxSize(){wc.width = innerWidth; wc.height = innerHeight}
+        function wxStart(k){
+            kind = k; $('wx-fog').style.display = (k === 'fog' && fxOn) ? 'block' : 'none';
+            if (wraf) { cancelAnimationFrame(wraf); wraf = null; } wcx.clearRect(0, 0, wc.width, wc.height);
+            if (!fxOn || k === 'none' || k === 'fog') return;
+            wxSize(); items = []; var n = k === 'snow' ? 60 : 90;
+            for (var i = 0; i < n; i++) items.push({x: Math.random() * wc.width, y: Math.random() * wc.height, v: k === 'snow' ? .8 + Math.random() * 1.4 : 13 + Math.random() * 9, l: 10 + Math.random() * 12, r: 1 + Math.random() * 2.4});
+            wraf = requestAnimationFrame(wxLoop);
+        }
+        function wxLoop(){
+            if (!fxOn || kind === 'none' || kind === 'fog') { wraf = null; return; }
+            wcx.clearRect(0, 0, wc.width, wc.height);
+            if (!overlayBusy()) {
+                if (kind === 'snow') { wcx.fillStyle = 'rgba(255,255,255,.9)'; items.forEach(function(p){p.y += p.v; p.x += Math.sin(p.y / 40) * .5; if (p.y > wc.height) { p.y = -5; p.x = Math.random() * wc.width; } wcx.beginPath(); wcx.arc(p.x, p.y, p.r, 0, 6.3); wcx.fill()}); }
+                else {
+                    wcx.strokeStyle = 'rgba(190,215,255,.55)'; wcx.lineWidth = 1.2; wcx.beginPath();
+                    items.forEach(function(p){wcx.moveTo(p.x, p.y); wcx.lineTo(p.x - 2, p.y + p.l); p.y += p.v; p.x -= 1.2; if (p.y > wc.height) { p.y = -20; p.x = Math.random() * wc.width; }}); wcx.stroke();
+                    if (kind === 'storm') { if (flash > 0) { wcx.fillStyle = 'rgba(255,255,255,' + (flash / 12 * .45) + ')'; wcx.fillRect(0, 0, wc.width, wc.height); flash--; } else if (Math.random() < .004) flash = 8; }
+                }
+            }
+            wraf = requestAnimationFrame(wxLoop);
+        }
+        function tip(t, c, k){
+            if (k === 'storm') return '打雷下雨了，出门小心，别边充电边玩手机 ⚡';
+            if (k === 'rain') return '下雨啦，记得带伞 ☔'; if (k === 'snow') return '下雪了，注意保暖 🧣';
+            if (t <= 14) return '天凉了，加件外套 🧥'; if (t >= 32) return '好热，多喝水，来碗糖水或凉茶 🍧'; return '天气不错，今天也要好好吃饭 🥣';
+        }
+        function wxPaint(city, t, code){
+            var i = wxInfo(code); $('wx-ico').textContent = i[0];
+            $('wx-tx').textContent = city + ' · ' + i[1] + ' · ' + Math.round(t) + '°C';
+            $('wx-info').textContent = tip(t, code, i[2]); wxStart(i[2]);
+        }
+        function wxLoad(city){
+            var sim = q.get('weather'); if (sim) { var m = {rain: 61, snow: 73, fog: 45, storm: 95}; wxPaint(city, 26, m[sim] != null ? m[sim] : 0); return; }
+            try { var cache = JSON.parse(lsGet('wx_cache') || 'null'); if (cache && cache.city === city && Date.now() - cache.ts < 30 * 60000) { wxPaint(city, cache.t, cache.c); return; } } catch (e) {}
+            var p = CITIES[city]; if (!p) return;
+            var ctl = ('AbortController' in window) ? new AbortController() : null, to = setTimeout(function(){ctl && ctl.abort()}, 9000);
+            fetch('https://api.open-meteo.com/v1/forecast?latitude=' + p[0] + '&longitude=' + p[1] + '&current=temperature_2m,weather_code&timezone=auto', {signal: ctl ? ctl.signal : undefined})
+                .then(function(r){return r.json()}).then(function(j){
+                    clearTimeout(to); var t = j.current.temperature_2m, c = j.current.weather_code;
+                    lsSet('wx_cache', JSON.stringify({city: city, ts: Date.now(), t: t, c: c})); wxPaint(city, t, c);
+                    var k = wxInfo(c)[2]; if (k !== 'none' && lsGet('wx_tip_ts') && Date.now() - lsGet('wx_tip_ts') < 6 * 3600e3) return;
+                    if (k !== 'none') { lsSet('wx_tip_ts', String(Date.now())); whenQuiet(function(){say(wxInfo(c)[0] + ' ' + city + wxInfo(c)[1] + '，' + tip(t, c, k), 7000)}); }
+                }).catch(function(){clearTimeout(to); $('wx-tx').textContent = '暂时查不到天气（网络可能不通），稍后再试'; $('wx-info').textContent = ''});
+        }
+        var sel = $('wx-city'); sel.innerHTML = '<option value="">选择你所在的城市…</option>' + Object.keys(CITIES).map(function(c){return '<option>' + c + '</option>'}).join('') + '<option value="__off">不用天气联动</option>';
+        var saved = lsGet('wx_city'); if (saved && CITIES[saved]) { sel.value = saved; wxLoad(saved); }
+        sel.onchange = function(){
+            if (sel.value === '__off') { lsSet('wx_city', ''); sel.value = ''; wxStart('none'); $('wx-ico').textContent = '🌤️'; $('wx-tx').textContent = '已关闭天气联动'; $('wx-info').textContent = ''; return; }
+            if (!sel.value) return; lsSet('wx_city', sel.value); $('wx-tx').textContent = '查询中…'; wxLoad(sel.value);
+        };
+        var fxb = $('wx-fxbox'); fxb.checked = fxOn;
+        fxb.onchange = function(){fxOn = fxb.checked; lsSet('wx_fx', fxOn ? '1' : '0'); var c = lsGet('wx_city'); if (c) wxLoad(c); else wxStart('none')};
+        addEventListener('resize', function(){if (wraf) wxSize()});
     })();
     </script>
 
